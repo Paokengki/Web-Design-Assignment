@@ -35,8 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			$old['username'], $old['email'], $old['phone'] ?: null, password_hash($password, PASSWORD_DEFAULT),
 		]);
 		session_regenerate_id(true);
-		$_SESSION['user_id'] = (int) db()->insert_id;
-		$_SESSION['User_name'] = $old['username'];
+		session_become_customer((int) db()->insert_id, $old['username']);
 		flash('success', 'Account created. Add a delivery address to get started.');
 		redirect('customer/dashboard.php');
 	}

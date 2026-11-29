@@ -100,7 +100,9 @@
 
 	// Cart changes (here or in the drawer) can change which vouchers qualify.
 	document.addEventListener('cart:updated', (ev) => {
-		renderSummary(ev.detail);
+		cartItems = ev.detail.items;
+		renderSummary(ev.detail); // sets `total` first, so the pay gate below sees fresh numbers
+		syncPickupAvailability();
 		if (ev.detail.subtotal !== lastSubtotal && lastSubtotal !== null && !busy) loadVouchers();
 		lastSubtotal = ev.detail.subtotal;
 	});
@@ -115,11 +117,54 @@
 	let addresses = JSON.parse(document.getElementById('address-initial').textContent || '[]');
 	let total = 0;
 	let chosenId = null;
+	let orderType = 'Delivery'; // Delivery stays the default for everyone, including existing habits
+	let cartItems = [];
 
 	const clean = (v) => (v && v !== '-' ? v : ''); // old migrated rows used "-" placeholders
 	const addrText = (a) => [clean(a.Line1), clean(a.Line2), [clean(a.Postcode), clean(a.City)].filter(Boolean).join(' '), clean(a.State)].filter(Boolean).map(esc).join(', ');
 
+	/* ---------------- order type: delivery or pickup ---------------- */
+	// A pickup order is collected from one café, so a multi-café cart can't be picked up.
+	const cartCafes = () => [...new Set(cartItems.map((it) => it.restaurantId))];
+	const isSingleCafe = () => cartCafes().length === 1;
+
+	function renderOrderType() {
+		// The address card only means something for Delivery; Pickup collects from the café itself.
+		document.getElementById('address-card').hidden = orderType === 'Pickup';
+		if (orderType === 'Delivery') renderCurrent(); // restores the address if we switched back
+	}
+
+	function setOrderType(next) {
+		orderType = next === 'Pickup' ? 'Pickup' : 'Delivery';
+		document.querySelectorAll('#order-type input[name="order_type"]').forEach((el) => {
+			el.checked = el.value === orderType;
+		});
+		renderOrderType();
+		updatePayState();
+	}
+
+	// Multi-café carts can't be picked up: keep the choice visible but clearly unusable.
+	function syncPickupAvailability() {
+		const ok = isSingleCafe();
+		const input = document.querySelector('#order-type input[value="Pickup"]');
+		const option = document.getElementById('pickup-option');
+		const hint = document.getElementById('pickup-hint');
+		if (input) input.disabled = !ok;
+		if (option) option.setAttribute('aria-disabled', ok ? 'false' : 'true');
+		if (!ok && orderType === 'Pickup') setOrderType('Delivery');
+		hint.hidden = ok;
+		hint.textContent = ok
+			? ''
+			: 'Pickup is only available when every item is from the same café. Split this order to collect it.';
+		updatePayState();
+	}
+
+	document.getElementById('order-type').addEventListener('change', (ev) => {
+		if (ev.target.name === 'order_type') setOrderType(ev.target.value);
+	});
+
 	function renderCurrent() {
+		// Pickup hides this card entirely (see renderOrderType), so only Delivery content is drawn here.
 		const a = addresses[0];
 		document.querySelector('#address-change span').textContent = a ? 'Change' : 'Add address';
 		currentEl.innerHTML = a
@@ -196,8 +241,10 @@
 		const free = total <= 0;
 		const hint = document.getElementById('pay-hint');
 		let why = '';
-		if (!addresses.length) why = 'Add a delivery address to continue.';
-		else if (!free && !hasStripe) why = 'Card payments aren’t set up on this server.';
+		if (orderType === 'Pickup') {
+			if (!isSingleCafe()) why = 'Pickup orders can only include items from one café.';
+		} else if (!addresses.length) why = 'Add a delivery address to continue.';
+		if (!why && !free && !hasStripe) why = 'Card payments aren’t set up on this server.';
 		payBtn.disabled = !!why;
 		hint.hidden = !why;
 		hint.textContent = why;
@@ -208,8 +255,10 @@
 	renderCurrent();
 
 	const initial = JSON.parse(document.getElementById('cart-initial').textContent);
+	cartItems = initial.items;
 	lastSubtotal = initial.subtotal;
 	renderSummary(initial);
+	syncPickupAvailability();
 	loadVouchers();
 
 	/* ---------------- pay: go to Stripe's hosted page (or the receipt, for a free order) ---------------- */
@@ -218,7 +267,7 @@
 		if (errEl) errEl.textContent = '';
 		CD.busy(payBtn, true);
 		try {
-			const { url } = await api('api/shop/checkout.php', { action: 'session' });
+			const { url } = await api('api/shop/checkout.php', { action: 'session', order_type: orderType });
 			location.href = url; // Stripe Checkout (returns to customer/checkout_return.php), or the receipt when free
 		} catch (err) {
 			if (errEl) errEl.textContent = err.message;

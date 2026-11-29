@@ -54,14 +54,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			if ($row['Role'] === 'Courier') {
 				unset($_SESSION['kitchen_attempts']);
 				session_regenerate_id(true);
-				$_SESSION['staff_id'] = (int) $row['Staff_ID'];
+				session_become_staff((int) $row['Staff_ID']);
 				q('UPDATE Staff SET Last_login_at = NOW() WHERE Staff_ID = ?', [(int) $row['Staff_ID']]);
 				redirect('tracking/courier/deliveries.php');
 			}
 			if (in_array($row['Role'], ADMIN_ROLES, true)) {
 				unset($_SESSION['kitchen_attempts']);
 				session_regenerate_id(true);
-				$_SESSION['staff_id'] = (int) $row['Staff_ID'];
+				session_become_staff((int) $row['Staff_ID']);
 				q('UPDATE Staff SET Last_login_at = NOW() WHERE Staff_ID = ?', [(int) $row['Staff_ID']]);
 				redirect('admin/overview.php');
 			}
@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		} else {
 			unset($_SESSION['kitchen_attempts']);
 			session_regenerate_id(true);
-			$_SESSION['staff_id'] = (int) $row['Staff_ID'];
+			session_become_staff((int) $row['Staff_ID']);
 			q('UPDATE Staff SET Last_login_at = NOW() WHERE Staff_ID = ?', [(int) $row['Staff_ID']]);
 			redirect('tracking/kitchen/orders.php');
 		}

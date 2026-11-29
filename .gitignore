@@ -2,6 +2,10 @@
 config/mail_config.php
 config/stripe.php
 config/mail.config.php
+
+# Pick-up collection-code HMAC key (real secret). The committed sample is
+# config/pickup.sample.php — the pattern below must not match that file.
+config/pickup.php
 .claude/
 
 # Environment variables

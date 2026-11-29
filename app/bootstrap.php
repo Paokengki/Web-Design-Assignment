@@ -198,6 +198,28 @@ function is_ajax(): bool
 		|| ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 }
 
+/* ------------------------------------------------- Session role isolation */
+
+/*
+ * A browser session is EITHER a Customer session OR a Staff session — never both.
+ * The four helpers live in app/session_roles.php so that the legacy base.php, which
+ * cannot include this file (see the note there), shares exactly one implementation.
+ * Full rationale is documented at the top of that file.
+ *
+ * Summary of what each helper clears:
+ *   session_become_customer($id, $name)  staff_id, staff_attempts, kitchen_attempts,
+ *                                        courier_attempts; then sets user_id + User_name
+ *   session_become_staff($id)            user_id, User_name, cart, promo_code,
+ *                                        checkout_session, login_attempts,
+ *                                        last_payment_id, pickup; then sets staff_id
+ *   session_end_customer()               the customer keys only
+ *   session_end_staff()                  the staff keys only
+ *
+ * Admin (admin_id / admin_name) is never touched by any of them.
+ * None of them calls session_regenerate_id() — every call site already does.
+ */
+require_once __DIR__ . '/session_roles.php';
+
 function require_customer(): array
 {
 	$user = current_user();

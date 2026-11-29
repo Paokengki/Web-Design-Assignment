@@ -38,8 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 		} else {
 			unset($_SESSION['login_attempts']);
 			session_regenerate_id(true);
-			$_SESSION['user_id'] = (int) $user['User_ID'];
-			$_SESSION['User_name'] = $user['User_Name']; // used by the older pages
+			session_become_customer((int) $user['User_ID'], $user['User_Name']);
 			flash('success', 'Welcome back, ' . $user['User_Name'] . '.');
 			// ?next= lets checkout send people back after signing in; only plain internal page paths are allowed.
 			$next = (string) ($_GET['next'] ?? '');
