@@ -66,7 +66,7 @@ switch ($action) {
 			json_out(false, null, 'Password is wrong. Account not deactivated.', 422);
 		}
 		q('UPDATE User SET Deleted_at = NOW() WHERE User_ID = ?', [$uid]);
-		unset($_SESSION['user_id'], $_SESSION['User_name'], $_SESSION['cart']);
+		session_end_customer();
 		session_regenerate_id(true);
 		json_out(true, ['redirect' => url('index.php')]);
 

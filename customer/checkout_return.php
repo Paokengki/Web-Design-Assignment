@@ -9,6 +9,9 @@ try {
 	redirect('customer/order_success.php?id=' . $id);
 } catch (InvalidArgumentException $e) {
 	flash('error', $e->getMessage());
+} catch (PickupSnapshotException $e) {
+	// Paid, but we can't tie it to a verifiable cart. The message already carries a support reference.
+	flash('error', $e->getMessage());
 } catch (Throwable $e) {
 	error_log('CafeDash checkout return: ' . $e->getMessage());
 	flash('error', 'We couldn’t confirm your payment just now. If you were charged, it will appear in Orders shortly — or contact us.');

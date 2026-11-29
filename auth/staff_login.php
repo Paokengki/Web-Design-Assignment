@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 			// One sign-in for every staff role; each lands on its own workspace.
 			unset($_SESSION['staff_attempts']);
 			session_regenerate_id(true);
-			$_SESSION['staff_id'] = (int) $row['Staff_ID'];
+			session_become_staff((int) $row['Staff_ID']);
 			q('UPDATE Staff SET Last_login_at = NOW() WHERE Staff_ID = ?', [(int) $row['Staff_ID']]);
 			redirect(staff_home($row['Role']));
 		}

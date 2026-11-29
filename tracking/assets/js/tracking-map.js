@@ -193,12 +193,25 @@
 	}
 
 	/* ── Demo mode map ─────────────────────────────────────────
-	 * One road route café → customer, fetched once. The driver's place on it comes from
+	 * One road route café → customer. The driver's place on it comes from
 	 * demo.progress (0–1) and is animated smoothly between polls.
+	 *
+	 * The route is first fetched immediately so the map paints straight away. If OSRM
+	 * fails, the straight line is drawn as a placeholder but marked as NOT final
+	 * (demoRouteIsRoad === false) and retried later — see demoRouteFetch().
 	 */
-	let demoRoute = null;     // [[lat,lng], ...]
-	let demoCum = null;       // cumulative distance at each route point
-	let demoDoneLine = null;  // part of the route already driven
+	const DEMO_RETRY_DELAY_MS = 5000;  // wait between OSRM retries (poll interval is 1 s)
+	const DEMO_RETRY_MAX = 4;          // give up after this many retries, keep the straight line
+
+	let demoRoute = null;         // [[lat,lng], ...] — currently drawn geometry
+	let demoRouteIsRoad = false;  // true once the geometry came from OSRM (or the route cache)
+	let demoCum = null;           // cumulative distance at each route point
+	let demoDoneLine = null;      // part of the route already driven
+	let demoLine = null;          // the blue café → customer polyline (kept so we can setLatLngs)
+	let demoRouteKey = '';        // "lat,lng,lat,lng" the current demoRoute was built for
+	let demoRetryTimer = null;    // pending retry (setTimeout handle)
+	let demoRetryCount = 0;       // retries used for the current demoRouteKey
+	let demoRouteBusy = false;    // a fetch is in flight — guards against duplicate requests
 	let demoState = null;
 	let demoFrameId = null;
 
@@ -225,6 +238,84 @@
 		if (moving && p < 1) demoFrameId = requestAnimationFrame(demoFrame);
 	}
 
+	/** Cumulative planar distance along demoRoute (used by pointAlongRoute / driver glide). */
+	function computeDemoCum(route, refLat) {
+		const k = Math.cos(refLat * Math.PI / 180);
+		const cum = [0];
+		for (let i = 1; i < route.length; i++) {
+			const dy = route[i][0] - route[i - 1][0], dx = (route[i][1] - route[i - 1][1]) * k;
+			cum.push(cum[i - 1] + Math.hypot(dx, dy));
+		}
+		return cum;
+	}
+
+	/** Drop the retry timer, if one is pending. */
+	function cancelDemoRetry() {
+		if (demoRetryTimer) { clearTimeout(demoRetryTimer); demoRetryTimer = null; }
+	}
+
+	/**
+	 * Swap the drawn route to a new geometry without adding a layer.
+	 * demoCum is rebuilt so the Delivery driver glide stays in step with the new path.
+	 */
+	function applyDemoRoute(route, isRoad, refLat) {
+		demoRoute = route;
+		demoRouteIsRoad = isRoad;
+		demoCum = computeDemoCum(route, refLat);
+
+		if (!demoLine) {
+			demoLine = L.polyline(route, { color: '#3b82f6', weight: 5, opacity: 0.8, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+			demoDoneLine = L.polyline([], { color: '#14b8a6', weight: 6, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+			map.fitBounds(demoLine.getBounds(), { padding: [50, 50], maxZoom: 16 });
+			boundsFitOnce = true;
+		} else {
+			demoLine.setLatLngs(route);
+		}
+
+		// The travelled overlay indexes into demoRoute; re-seat it on the new geometry.
+		// With demoState === null (no driver on the road yet, e.g. a Pickup order) it is
+		// left empty, exactly as before.
+		demoFrameId = null;
+		if (demoState && demoDoneLine) {
+			try { demoFrame(performance.now()); } catch (e) { /* keep the route even if the overlay fails */ }
+		}
+	}
+
+	/**
+	 * Fetch the road route and retry on failure, without ever blocking the caller.
+	 * Bounded by DEMO_RETRY_MAX attempts, spaced DEMO_RETRY_DELAY_MS apart, and never
+	 * more than one request in flight at a time.
+	 */
+	async function demoRouteFetch(rl, rg, dl, dg, key) {
+		if (demoRouteBusy) return;          // a request is already running — do not duplicate it
+		demoRouteBusy = true;
+		let road = null;
+		try {
+			road = await fetchRoadRoute(rl, rg, dl, dg);
+		} finally {
+			demoRouteBusy = false;
+		}
+
+		// The coordinates moved while we were waiting: this result is for a stale route.
+		if (key !== demoRouteKey) return;
+
+		if (road && road.length >= 2) {
+			cancelDemoRetry();
+			applyDemoRoute(road, true, rl);
+			return;
+		}
+
+		// Failed: keep whatever is drawn and schedule one more attempt, up to the cap.
+		if (demoRetryCount >= DEMO_RETRY_MAX) return;
+		demoRetryCount++;
+		cancelDemoRetry();
+		demoRetryTimer = setTimeout(() => {
+			demoRetryTimer = null;
+			if (key !== demoRouteKey || demoRouteIsRoad) return;
+			demoRouteFetch(rl, rg, dl, dg, key);
+		}, DEMO_RETRY_DELAY_MS);
+	}
+
 	async function updateMapDemo(data) {
 		const r = data.restaurant || {}, d = data.destination || {};
 		const rl = r.latitude, rg = r.longitude, dl = d.latitude, dg = d.longitude;
@@ -234,18 +325,22 @@
 		if (dl != null) destMarker = updateMarker(destMarker, dl, dg, 'D', 'Your location', 'dest-marker', '#ef4444');
 		if (rl == null || dl == null) return;
 
-		if (!demoRoute) {
-			demoRoute = (await fetchRoadRoute(rl, rg, dl, dg)) || [[rl, rg], [dl, dg]];
-			const k = Math.cos(rl * Math.PI / 180);
-			demoCum = [0];
-			for (let i = 1; i < demoRoute.length; i++) {
-				const dy = demoRoute[i][0] - demoRoute[i - 1][0], dx = (demoRoute[i][1] - demoRoute[i - 1][1]) * k;
-				demoCum.push(demoCum[i - 1] + Math.hypot(dx, dy));
+		// Route identity: the café → customer endpoints. If either moves, start over —
+		// new geometry, fresh retry budget — otherwise keep the existing route.
+		const key = rl.toFixed(5) + ',' + rg.toFixed(5) + ',' + dl.toFixed(5) + ',' + dg.toFixed(5);
+		if (key !== demoRouteKey) {
+			demoRouteKey = key;
+			demoRetryCount = 0;
+			cancelDemoRetry();
+			// Cached road route if we already fetched these exact endpoints before.
+			const cached = routeCache[key];
+			if (cached && cached.length >= 2) {
+				applyDemoRoute(cached, true, rl);
+			} else {
+				// Straight line immediately so the map is never blank, then fetch properly.
+				applyDemoRoute([[rl, rg], [dl, dg]], false, rl);
+				demoRouteFetch(rl, rg, dl, dg, key);
 			}
-			const line = L.polyline(demoRoute, { color: '#3b82f6', weight: 5, opacity: 0.8, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-			demoDoneLine = L.polyline([], { color: '#14b8a6', weight: 6, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-			map.fitBounds(line.getBounds(), { padding: [50, 50], maxZoom: 16 });
-			boundsFitOnce = true;
 		}
 
 		const s = data.order_status;

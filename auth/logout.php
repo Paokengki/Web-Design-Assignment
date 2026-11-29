@@ -5,10 +5,11 @@ require __DIR__ . '/../app/bootstrap.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !csrf_valid()) redirect('index.php');
 
 if (($_POST['who'] ?? '') === 'staff') {
-	unset($_SESSION['staff_id']);
+	session_end_staff();
+	session_regenerate_id(true);
 	redirect('auth/staff_login.php');
 }
 
-unset($_SESSION['user_id'], $_SESSION['User_name'], $_SESSION['cart']);
+session_end_customer();
 session_regenerate_id(true);
 redirect('index.php');

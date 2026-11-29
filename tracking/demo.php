@@ -113,8 +113,16 @@ function track_apply_status(array $t, string $status, int $at, ?string $note = n
 
 	// keep the per-café rows (kitchen view) in step with the overall status
 	$item = [
-		TRACK_STATUS_ACCEPTED => TRACK_ITEM_ACCEPTED, TRACK_STATUS_PREPARING => TRACK_ITEM_PREPARING,
-		TRACK_STATUS_READY => TRACK_ITEM_READY, TRACK_STATUS_DELIVERED => TRACK_ITEM_COMPLETED,
+		TRACK_STATUS_ACCEPTED => TRACK_ITEM_ACCEPTED,
+		TRACK_STATUS_PREPARING => TRACK_ITEM_PREPARING,
+		TRACK_STATUS_READY => TRACK_ITEM_READY,
+		TRACK_STATUS_DELIVERED => TRACK_ITEM_COMPLETED,
+		// Pickup-only mapping. Without this line a pickup order reaching
+		// 'Ready for Collection' would leave its child rows at 'Preparing', and the
+		// kitchen screen would show it as still cooking while the customer is being
+		// told to come and collect it. Note there is deliberately no mapping to
+		// 'Collected' — that is written by the collection endpoint, not by the timer.
+		TRACK_STATUS_READY_COLLECTION => TRACK_ITEM_READY_COLLECTION,
 	][$status] ?? null;
 	if ($item) q('UPDATE Order_Tracking_Item SET Item_status = ?, Updated_at = ? WHERE Payment_ID = ?', [$item, $when, $pid]);
 
@@ -137,24 +145,50 @@ function track_demo_move_driver(array $t, array $cafe, array $dest, int $now): v
 /**
  * Advance one order on the demo timer (no-op when DEMO_MODE is off or the order is finished).
  * Safe to call from many pages at once: the order row is locked while it is advanced.
+ *
+ * PICKUP ORDERS (v9)
+ * ------------------
+ * A pickup order walks TRACK_FLOW_PICKUP, which ends at 'Ready for Collection', and
+ * is never handed to a courier:
+ *   * track_pick_driver() is never called for it.
+ *   * track_demo_destination() is never called for it — that function would fabricate
+ *     a delivery pin ~1.5 km from the café, which is meaningless for a customer who
+ *     is walking to the counter.
+ *   * Courier_Latitude / Courier_Longitude are never written for it.
+ *   * 'Collected' is unreachable from here: it is not in TRACK_FLOW_PICKUP, and this
+ *     function is the only automatic advancer.
+ *
+ * Order type is read from Payment.Order_type. A missing column (pre-migration) reads
+ * as null, which the `?? 'Delivery'` turns into delivery behaviour — so this file is
+ * safe to deploy before the migration runs.
  */
 function track_demo_tick(int $paymentId): void
 {
 	if (!DEMO_MODE) return;
-	$peek = q_one('SELECT Order_status FROM Order_Tracking WHERE Payment_ID = ?', [$paymentId]);
-	if (!$peek || in_array($peek['Order_status'], TRACK_STATUS_TERMINAL, true)) return;
+	$peek = q_one('SELECT t.Order_status, p.Order_type FROM Order_Tracking t
+		LEFT JOIN Payment p ON p.Payment_ID = t.Payment_ID
+		WHERE t.Payment_ID = ?', [$paymentId]);
+	if (!$peek || in_array($peek['Order_status'], TRACK_TERMINAL_ALL, true)) return;
+
+	$orderType = ($peek['Order_type'] ?? 'Delivery') === 'Pickup' ? 'Pickup' : 'Delivery';
 
 	$db = db();
 	$db->begin_transaction();
 	try {
 		$t = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ? FOR UPDATE', [$paymentId]);
-		if (!$t || in_array($t['Order_status'], TRACK_STATUS_TERMINAL, true)) {
+		if (!$t || in_array($t['Order_status'], TRACK_TERMINAL_ALL, true)) {
 			$db->commit();
 			return;
 		}
 		$cafeRow = track_order_cafe($paymentId);
 		$cafe = ($cafeRow && $cafeRow['Latitude'] !== null) ? [(float) $cafeRow['Latitude'], (float) $cafeRow['Longitude']] : [TRACK_MAP_DEFAULT_LAT, TRACK_MAP_DEFAULT_LNG];
-		$dest = track_demo_destination($t);
+
+		// Delivery needs a destination point. Pickup does not: there is no route to
+		// animate and no courier to route. Calling this for pickup would write a
+		// bogus Dest_Latitude/Dest_Longitude onto the row.
+		$dest = $orderType === 'Delivery' ? track_demo_destination($t) : [null, null];
+
+		$flow = $orderType === 'Pickup' ? TRACK_FLOW_PICKUP : TRACK_STATUS_FLOW;
 		$now = time();
 		$since = strtotime($t['Status_changed_at'] ?? $t['Created_at']);
 
@@ -162,10 +196,14 @@ function track_demo_tick(int $paymentId): void
 		for ($guard = 0; $guard < 8; $guard++) {
 			$status = $t['Order_status'];
 			$wait = DEMO_STATUS_SECONDS[$status] ?? null;
-			if ($wait === null || $now - $since < $wait) break;
 
-			$idx = array_search($status, TRACK_STATUS_FLOW, true);
-			$next = TRACK_STATUS_FLOW[$idx + 1] ?? null;
+			// A 0-second entry means "parking state, never auto-advance" — used by
+			// 'Ready for Collection'. It is not the same as a missing key, which is
+			// the freeze case handled by the second half of this condition.
+			if ($wait === null || $wait <= 0 || $now - $since < $wait) break;
+
+			$idx = array_search($status, $flow, true);
+			$next = $flow[$idx + 1] ?? null;
 			if (!$next) break;
 			$at = $since + $wait;
 
@@ -192,7 +230,7 @@ function track_demo_tick(int $paymentId): void
 			$since = $at;
 		}
 
-		if ($t['Order_status'] === TRACK_STATUS_OUT_FOR_DELIVERY) {
+		if ($orderType === 'Delivery' && $t['Order_status'] === TRACK_STATUS_OUT_FOR_DELIVERY) {
 			$t = q_one('SELECT * FROM Order_Tracking WHERE Tracking_ID = ?', [(int) $t['Tracking_ID']]);
 			track_demo_move_driver($t, $cafe, $dest, $now);
 		}
@@ -203,11 +241,20 @@ function track_demo_tick(int $paymentId): void
 	}
 }
 
-/** Advance every unfinished order (used by the kitchen / manager / courier pages). */
+/**
+ * Advance every unfinished order (used by the kitchen / manager / courier pages).
+ *
+ * The filter is TRACK_TERMINAL_ALL, not the old ('Delivered','Cancelled') pair.
+ * 'Collected' MUST be excluded here: it is terminal, but it is not in the delivery
+ * terminal set, so leaving it out would make this sweep pick up collected pickup
+ * orders on every kitchen page load, forever. That is a real churn bug — each sweep
+ * would re-open a transaction and re-read a row it can never advance.
+ */
 function track_demo_tick_all(): void
 {
 	if (!DEMO_MODE) return;
-	foreach (q_all("SELECT Payment_ID FROM Order_Tracking WHERE Order_status NOT IN ('Delivered', 'Cancelled')") as $r) {
+	$place = implode(', ', array_fill(0, count(TRACK_TERMINAL_ALL), '?'));
+	foreach (q_all("SELECT Payment_ID FROM Order_Tracking WHERE Order_status NOT IN ($place)", TRACK_TERMINAL_ALL) as $r) {
 		track_demo_tick((int) $r['Payment_ID']);
 	}
 }
@@ -215,11 +262,18 @@ function track_demo_tick_all(): void
 /**
  * Where the demo is up to, for the tracking page:
  * seconds spent in the current status, its length, and (while out for delivery) progress 0–1.
+ *
+ * Parking states ('Ready for Collection') deliberately report length = null rather
+ * than 0, because the page renders `length` as "time remaining in this step". A 0
+ * would render as "0s left", implying the order is about to move on by itself, which
+ * is exactly what must NOT happen — it waits for the customer. null makes the page
+ * show an open-ended wait instead.
  */
 function track_demo_info(array $t): array
 {
 	$status = $t['Order_status'];
 	$len = DEMO_STATUS_SECONDS[$status] ?? null;
+	if ($len !== null && $len <= 0) $len = null;   // parking state, not a timed step
 	$elapsed = max(0, time() - strtotime($t['Status_changed_at'] ?? $t['Created_at']));
 	return [
 		'enabled'  => DEMO_MODE,
@@ -227,6 +281,6 @@ function track_demo_info(array $t): array
 		'elapsed'  => $elapsed,
 		'length'   => $len,
 		'remaining' => $len !== null ? max(0, $len - $elapsed) : null,
-		'progress' => $status === TRACK_STATUS_OUT_FOR_DELIVERY && $len ? min(1, $elapsed / $len) : ($status === TRACK_STATUS_DELIVERED ? 1 : 0),
+		'progress' => $status === TRACK_STATUS_OUT_FOR_DELIVERY && $len ? min(1, $elapsed / $len) : (in_array($status, [TRACK_STATUS_DELIVERED, TRACK_STATUS_COLLECTED], true) ? 1 : 0),
 	];
 }

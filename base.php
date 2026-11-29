@@ -54,8 +54,13 @@ if (isset($_POST['Login_btn'])) {
             $is_valid_password = password_verify($pass_input, $row['Password']) || ($pass_input === $row['Password']);
 
             if ($is_valid_password) {
-                $_SESSION['user_id'] = $row['User_id'];
-                $_SESSION['User_name'] = $row['User_name'];
+                // Same role-isolation rule as the modern auth/ login: a session is
+                // either a Customer or a Staff session, never both. app/session_roles.php
+                // is a dependency-free copy of the helpers in app/bootstrap.php, because
+                // bootstrap.php declares(strict_types=1) and therefore cannot be included
+                // from the middle of this legacy file.
+                require_once __DIR__ . '/app/session_roles.php';
+                session_become_customer((int) $row['User_id'], (string) $row['User_name']);
                 header("Location: ../sidebar/home.php");
                 exit();
             } else {

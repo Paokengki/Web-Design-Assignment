@@ -29,8 +29,29 @@ layout_start(['title' => 'Checkout', 'nav' => 'shop', 'styles' => ['pages/shop.c
 <div class="checkout-grid">
 	<div class="dash-col">
 		<section class="glass card" data-reveal>
+			<div class="card-title"><h3>How would you like it?</h3></div>
+			<div class="order-type" id="order-type" role="radiogroup" aria-label="Order type">
+				<label class="address-option">
+					<input type="radio" name="order_type" value="Delivery" checked>
+					<span class="address-option-body">
+						<strong><?= icon('pin') ?>Delivery</strong>
+						<small>We bring it to your address.</small>
+					</span>
+				</label>
+				<label class="address-option" id="pickup-option">
+					<input type="radio" name="order_type" value="Pickup">
+					<span class="address-option-body">
+						<strong><?= icon('bag') ?>Pickup</strong>
+						<small>Collect it yourself from the café.</small>
+					</span>
+				</label>
+			</div>
+			<p class="tiny" id="pickup-hint" hidden></p>
+		</section>
+
+		<section class="glass card" data-reveal id="address-card">
 			<div class="card-title">
-				<h3>Deliver to</h3>
+				<h3 id="address-title">Deliver to</h3>
 				<button type="button" class="btn btn-sm btn-glass" id="address-change"><?= icon('edit') ?><span><?= $address ? 'Change' : 'Add address' ?></span></button>
 			</div>
 			<div id="address-current" aria-live="polite"></div>
@@ -72,7 +93,7 @@ layout_start(['title' => 'Checkout', 'nav' => 'shop', 'styles' => ['pages/shop.c
 		</section>
 
 		<dl class="totals" id="summary-totals"></dl>
-		<button class="btn btn-primary btn-lg btn-block" id="pay-btn" data-stripe="<?= $stripe ? '1' : '0' ?>" <?= !$address ? 'disabled' : '' ?> data-magnetic>
+		<button class="btn btn-primary btn-lg btn-block" id="pay-btn" data-stripe="<?= $stripe ? '1' : '0' ?>" disabled data-magnetic>
 			<?= icon('lock') ?><span id="pay-label">Pay</span> <span id="pay-amount"><?= money($sum['total']) ?></span>
 		</button>
 		<p class="tiny center" id="pay-hint" hidden></p>
