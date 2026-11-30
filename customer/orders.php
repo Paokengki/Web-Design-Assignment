@@ -16,6 +16,17 @@ if ($orders) {
 		$items[$it['Payment_ID']][] = $it;
 	}
 }
+// Feedback & Ratings: which orders were delivered, and which already have a review (never breaks this page)
+$delivered = [];
+$reviewed = [];
+if ($orders) {
+	try {
+		$rIds = array_map('intval', array_column($orders, 'Payment_ID'));
+		$rMarks = implode(',', array_fill(0, count($rIds), '?'));
+		foreach (q_all("SELECT Payment_ID FROM Order_Tracking WHERE Order_status = 'Delivered' AND Payment_ID IN ($rMarks)", $rIds) as $r) $delivered[(int) $r['Payment_ID']] = true;
+		foreach (q_all("SELECT Payment_ID FROM Review WHERE Payment_ID IN ($rMarks)", $rIds) as $r) $reviewed[(int) $r['Payment_ID']] = true;
+	} catch (Throwable $e) { /* migration_v7 not run yet */ }
+}
 $paid = array_filter($orders, fn($o) => $o['Payment_status'] === 'SUCCEEDED');
 $statusPill = ['SUCCEEDED' => ['pill-ok', 'Paid'], 'PENDING' => ['pill-warn', 'Pending'], 'FAILED' => ['pill-bad', 'Failed'], 'REFUNDED' => ['pill-muted', 'Refunded']];
 
@@ -71,6 +82,13 @@ layout_start(['title' => 'Orders', 'nav' => 'shop', 'active' => 'orders', 'style
 				<?php if ($o['Payment_status'] === 'SUCCEEDED'): ?>
 				<div style="margin-top:10px;">
 					<a class="btn btn-sm btn-primary" href="<?= e(url('tracking/customer/track.php?id=' . (int) $o['Payment_ID'])) ?>">Track order</a>
+					<?php if (!empty($delivered[(int) $o['Payment_ID']])): ?>
+						<?php if (!empty($reviewed[(int) $o['Payment_ID']])): ?>
+							<a class="btn btn-sm btn-glass" href="<?= e(url('customer/reviews.php')) ?>">Your review</a>
+						<?php else: ?>
+							<a class="btn btn-sm btn-glass" href="<?= e(url('customer/reviews.php?rate=' . (int) $o['Payment_ID'])) ?>">Rate this order</a>
+						<?php endif; ?>
+					<?php endif; ?>
 				</div>
 				<?php endif; ?>
 				</div>
