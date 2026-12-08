@@ -6,6 +6,7 @@ config/mail.config.php
 # Pick-up collection-code HMAC key (real secret). The committed sample is
 # config/pickup.sample.php — the pattern below must not match that file.
 config/pickup.php
+config/db.php
 .claude/
 
 # Environment variables

@@ -53,7 +53,8 @@ if ($current_password === $new_password) {
 }
 
 // Database connection
-$conn = new mysqli("localhost", "root", "", "cafedash_db");
+require_once __DIR__ . '/../../app/db_config.php';
+$conn = cafe_mysqli();
 if ($conn->connect_error) {
     echo json_encode(['success' => false, 'message' => 'Database connection failed']);
     exit;

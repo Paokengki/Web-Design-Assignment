@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../../app/db_config.php';
+
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
@@ -9,15 +11,7 @@ $success_message = '';
 $email_or_username = '';
 
 function get_pdo(): PDO {
-	return new PDO(
-		'mysql:host=localhost;dbname=cafedash_db;charset=utf8mb4',
-		'root',
-		'',
-		[
-			PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-			PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-		]
-	);
+	return cafe_pdo();
 }
 
 function ensure_reset_table(PDO $pdo): void {

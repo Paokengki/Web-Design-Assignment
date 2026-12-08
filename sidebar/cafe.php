@@ -2,7 +2,8 @@
 require_once __DIR__ . '/../base.php';
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
-$conn = new mysqli("localhost", "root", "", "cafedash_db");
+require_once __DIR__ . '/../app/db_config.php';
+$conn = cafe_mysqli();
 
 $pageTitle = 'Cafe Menu - Cafe Dash';
 $extraStylesheets = ['../css/cafe.css'];

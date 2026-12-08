@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../app/db_config.php';
+
 $errors = [];
 $success_message = "";
 
@@ -57,15 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	if (empty($errors)) {
 		// Check for duplicates, then insert the new account with a hashed password.
 		try {
-			$pdo = new PDO(
-				'mysql:host=localhost;dbname=cafedash_db;charset=utf8mb4',
-				'root',
-				'',
-				[
-					PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-					PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC
-				]
-			);
+			$pdo = cafe_pdo();
 
 			$check_stmt = $pdo->prepare('SELECT User_ID FROM User WHERE User_Name = :username OR Email = :email LIMIT 1');
 			$check_stmt->execute([
