@@ -7,7 +7,8 @@ if ($sessionState === PHP_SESSION_NONE) {
 }
 
 $error_message = "";
-$conn = new mysqli("localhost", "root", "", "cafedash_db");
+require_once __DIR__ . '/app/db_config.php';
+$conn = cafe_mysqli();
 if ($conn->connect_error) {
 	die("Connection failed: " . $conn->connect_error);
 }

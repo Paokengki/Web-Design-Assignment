@@ -23,12 +23,15 @@ const ADMIN_ROLES = ['Super Admin', 'Manager'];
 
 /* ------------------------------------------------------------------ DB */
 
+require_once __DIR__ . '/db_config.php'; // local XAMPP defaults, or config/db.php on a web host
+
 function db(): mysqli
 {
 	static $conn = null;
 	if ($conn === null) {
 		mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-		$conn = new mysqli('localhost', 'root', '', 'cafedash_db');
+		$c = cafe_db_config();
+		$conn = new mysqli($c['host'], $c['user'], $c['pass'], $c['name'], (int) $c['port']);
 		$conn->set_charset('utf8mb4');
 		$conn->query("SET time_zone = '+08:00'");
 	}

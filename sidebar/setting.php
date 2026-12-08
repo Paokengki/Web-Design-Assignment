@@ -14,7 +14,8 @@ require_once __DIR__ . '/../profile/avatar_csv_functions.php';
 $user_id = $_SESSION['user_id'];
 
 // Database connection
-$conn = new mysqli("localhost", "root", "", "cafedash_db");
+require_once __DIR__ . '/../app/db_config.php';
+$conn = cafe_mysqli();
 if ($conn->connect_error) {
     die("Database connection failed: " . $conn->connect_error);
 }
