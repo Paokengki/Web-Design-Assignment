@@ -97,7 +97,21 @@ switch ($action) {
 		$p = q_one('SELECT * FROM Payment WHERE Payment_ID = ? AND User_ID = ? FOR UPDATE', [$pid, $uid]);
 		$t = $p ? q_one('SELECT Order_status FROM Order_Tracking WHERE Payment_ID = ?', [$pid]) : null;
 		if (!$p || !$t) { $db->rollback(); json_out(false, null, 'Order not found.', 404); }
-		if ($t['Order_status'] !== TRACK_STATUS_DELIVERED) { $db->rollback(); json_out(false, null, 'You can complete the order once it has been delivered.', 409); }
+
+		// The required final status comes from Payment.Order_type, read here on the
+		// server — never from the request. Pickup must be 'Collected', Delivery
+		// 'Delivered'. Comparing against the wrong one can only ever deny, never grant.
+		$orderType = track_order_type($p['Order_type'] ?? null);
+		$finalStatus = track_completion_status($orderType);
+		if ($t['Order_status'] !== $finalStatus) {
+			$db->rollback();
+			json_out(false, null, $orderType === 'Pickup'
+				? 'You can complete the order once it has been collected.'
+				: 'You can complete the order once it has been delivered.', 409);
+		}
+		// Idempotency: Completed_at is the single source of truth for "already completed"
+		// (loyalty points are DERIVED from it — see POINTS_EARNED_SQL in app/loyalty.php),
+		// so this guard is what stops a double-tap from paying points twice.
 		if ($p['Completed_at'] !== null) { $db->rollback(); json_out(false, null, 'This order is already completed.', 409); }
 		q('UPDATE Payment SET Completed_at = NOW() WHERE Payment_ID = ?', [$pid]);
 		$db->commit();

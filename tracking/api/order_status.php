@@ -27,7 +27,7 @@ if ($paymentId <= 0) json_out(false, null, 'payment_id is required.', 422);
 
 // Verify the order belongs to this customer — security check.
 $payment = q_one(
-	'SELECT Payment_ID, User_ID, Restaurant_ID, Payment_status, Payment_amount,
+	'SELECT Payment_ID, User_ID, Restaurant_ID, Order_type, Payment_status, Payment_amount,
 	        Subtotal_amount, SST_amount, Discount_amount, Created_at, Paid_at,
 	        Provider, Payment_type, Points_rule, Completed_at, Refund_amount, Refunded_at
 	 FROM Payment WHERE Payment_ID = ? AND User_ID = ?',
@@ -92,8 +92,33 @@ if ($tracking['Courier_ID']) {
 }
 
 // Calculate estimated arrival.
+//
+// The countdown is driven by STATUS, not by order type. A pickup order still spends real
+// time in the kitchen, so Pending / Accepted / Preparing must show the preparation
+// countdown exactly like a delivery order does. What must never happen is a countdown
+// surviving past the point where there is no more waiting to do.
+//
+// So the rule is: hide it once the order has nothing left to count down to.
+//
+//   TRACK_TERMINAL_ALL         — Delivered, Collected, Cancelled. Note this is NOT
+//                               TRACK_STATUS_TERMINAL, which omits 'Collected' and is why
+//                               a collected order once kept counting down.
+//   TRACK_STATUS_READY_COLLECTION — the kitchen is done and the customer is walking to the
+//                               counter. There is no delivery leg in flight, so a
+//                               "min remaining" figure would be describing a journey that
+//                               does not exist. This hides the countdown for pickup only,
+//                               because it is a pickup-only status — delivery orders can
+//                               never hold it.
+//   Completed_at               — the customer has closed the order (points claimed), so it
+//                               is finished whatever its last status string says.
+//
+// Deliberately NOT tested: Order_type. Gating on type is what wrongly suppressed the
+// preparation countdown for active pickup orders.
 $estimated = null;
-if ($tracking['Estimated_minutes'] && !in_array($tracking['Order_status'], TRACK_STATUS_TERMINAL)) {
+$hasNothingToAwait = in_array($tracking['Order_status'], TRACK_TERMINAL_ALL, true)
+	|| $tracking['Order_status'] === TRACK_STATUS_READY_COLLECTION
+	|| $payment['Completed_at'] !== null;
+if ($tracking['Estimated_minutes'] && !$hasNothingToAwait) {
 	$elapsed = (time() - strtotime($tracking['Created_at'])) / 60;
 	$remaining = max(0, (int) $tracking['Estimated_minutes'] - (int) $elapsed);
 	$estimated = $remaining;
@@ -124,6 +149,11 @@ json_out(true, [
 	'payment_id'       => $paymentId,
 	'payment_status'   => $payment['Payment_status'],
 	'order_status'     => $tracking['Order_status'],
+	// Which timeline the customer sees, normalised through track_order_type() so it
+	// matches track_demo_tick(). NULL/unknown reads as Delivery. The frontend must
+	// never guess this. NOTE: the column itself must exist — the SELECT above names
+	// it, and demo.php already required it, so this is not a new precondition.
+	'order_type'       => track_order_type($payment['Order_type'] ?? null),
 	'order_status_label' => track_status_label($tracking['Order_status']),
 	'order_status_class' => track_status_class($tracking['Order_status']),
 	'tracking_pin'     => $tracking['Tracking_PIN'],
@@ -180,10 +210,19 @@ json_out(true, [
 	'paid_at' => $payment['Paid_at'],
 	'provider' => $payment['Provider'],
 
-	// demo timer, Cancel / Complete buttons, points
+	// demo timer, Cancel / Collect / Complete buttons, points
 	'demo'         => track_demo_info($tracking),
 	'can_cancel'   => $tracking['Order_status'] === TRACK_STATUS_PENDING && $payment['Payment_status'] === 'SUCCEEDED',
-	'can_complete' => $tracking['Order_status'] === TRACK_STATUS_DELIVERED && $payment['Completed_at'] === null && $payment['Payment_status'] === 'SUCCEEDED',
+	// Self-service pickup collection: shown only to the customer who owns a paid Pickup
+	// order that is sitting at 'Ready for Collection'. This drives button visibility only —
+	// tracking/api/collect_order.php re-checks every one of these conditions inside a
+	// transaction before it writes anything, and the ownership check there is what actually
+	// protects the order.
+	'can_collect'  => track_order_type($payment['Order_type'] ?? null) === 'Pickup'
+		&& $tracking['Order_status'] === TRACK_STATUS_READY_COLLECTION
+		&& $payment['Payment_status'] === 'SUCCEEDED'
+		&& $payment['Completed_at'] === null,
+	'can_complete' => $tracking['Order_status'] === track_completion_status(track_order_type($payment['Order_type'] ?? null)) && $payment['Completed_at'] === null && $payment['Payment_status'] === 'SUCCEEDED',
 	'completed'    => $payment['Completed_at'] !== null,
 	'completed_at' => $payment['Completed_at'],
 	'points'       => $payment['Payment_status'] === 'SUCCEEDED' ? points_for_amount((float) $payment['Payment_amount']) : 0,
