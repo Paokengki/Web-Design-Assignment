@@ -469,37 +469,108 @@
 	}
 
 	/**
-	 * Render the status timeline.
+	 * Timeline flows — one per order type, mirroring the server-side constants in
+	 * tracking/config.php (TRACK_STATUS_FLOW / TRACK_FLOW_PICKUP). Keep them in step.
+	 *
+	 * They are separate arrays on purpose. A Pickup order must never show courier
+	 * stages ('Assigned', 'Out for Delivery', 'Delivered'), and a Delivery order must
+	 * never show 'Ready for Collection' / 'Collected'. Do not merge them.
+	 */
+	const TIMELINE_FLOW = {
+		Delivery: ['Pending', 'Accepted', 'Preparing', 'Ready for Pickup', 'Assigned', 'Out for Delivery', 'Delivered'],
+		Pickup: ['Pending', 'Accepted', 'Preparing', 'Ready for Collection'],
+	};
+
+	// Terminal status per flow: its step renders as done/complete, not as "in progress".
+	const TIMELINE_DONE = { Delivery: 'Delivered', Pickup: 'Collected' };
+
+	/**
+	 * Statuses that are not part of the ordered flow but must still be shown if they
+	 * actually occurred — otherwise a Collected or Cancelled order would render with
+	 * no completion step at all.
+	 */
+	const TIMELINE_TRAILING = { Pickup: ['Collected'], Delivery: [] };
+
+	const TIMELINE_ICONS = {
+		'Pending': '\u{1F4CB}', 'Accepted': '\u2705', 'Preparing': '\u{1F373}',
+		'Ready for Pickup': '\u{1F4E6}', 'Assigned': '\u{1F69A}',
+		'Out for Delivery': '\u{1F6B2}', 'Delivered': '\u{1F3E0}',
+		'Ready for Collection': '\u{1F3EA}', 'Collected': '\u2705',
+		'Cancelled': '\u274C',
+	};
+
+	/**
+	 * Render the status timeline for the order's actual type.
 	 */
 	function renderTimeline(data) {
 		if (!elTimeline) return;
-		const flow = ['Pending', 'Accepted', 'Preparing', 'Ready for Pickup', 'Assigned', 'Out for Delivery', 'Delivered'];
-		const currentIdx = flow.indexOf(data.order_status);
-		const logMap = {};
-		(data.timeline || []).forEach(t => { logMap[t.status] = t; });
 
-		const icons = {
-			'Pending': '\u{1F4CB}', 'Accepted': '\u2705', 'Preparing': '\u{1F373}',
-			'Ready for Pickup': '\u{1F4E6}', 'Assigned': '\u{1F69A}',
-			'Out for Delivery': '\u{1F6B2}', 'Delivered': '\u{1F3E0}',
-		};
+		// The API supplies order_type. Treat anything unknown as Delivery so an older
+		// backend (before the field existed) keeps showing the delivery timeline.
+		const orderType = data.order_type === 'Pickup' ? 'Pickup' : 'Delivery';
+		const flow = TIMELINE_FLOW[orderType];
+
+		const logMap = {};
+		(data.timeline || []).forEach(t => {
+			// The demo timer's own bookkeeping note is not information for the customer:
+			// it repeats under every status row, next to a time that is already shown.
+			// Dropped here so status and time render exactly as before, and only the
+			// automatic-advance machinery (which writes it) is left untouched.
+			if (t.note === 'Updated automatically (demo)') t.note = '';
+			logMap[t.status] = t;
+		});
+
+		const doneStatus = TIMELINE_DONE[orderType];
+		const status = data.order_status;
+		const isCancelled = status === 'Cancelled';
+
+		// Steps to draw: the flow, plus any trailing status that really happened.
+		const steps = flow.slice();
+		(TIMELINE_TRAILING[orderType] || []).forEach(s => {
+			if (logMap[s] || s === status) steps.push(s);
+		});
+
+		// How far the order got. Normally this is the current status's own index, but a
+		// terminal status that sits OUTSIDE the flow ('Collected') would give -1 and
+		// render every step as pending. So take the furthest step the order has actually
+		// reached — either the current status or the last status present in the log.
+		let reachedIdx = steps.indexOf(status);
+		steps.forEach((step, idx) => {
+			if (logMap[step] && idx > reachedIdx) reachedIdx = idx;
+		});
 
 		let html = '<h3>Order Timeline</h3><ul class="track-timeline-list">';
-		flow.forEach((status, idx) => {
-			const log = logMap[status];
-			const isDone = idx < currentIdx || (idx === currentIdx && data.order_status === 'Delivered');
-			const isCurrent = idx === currentIdx && data.order_status !== 'Delivered';
+		steps.forEach((step, idx) => {
+			const log = logMap[step];
+			let isDone = idx < reachedIdx || (idx === reachedIdx && step === status && status === doneStatus);
+			let isCurrent = idx === reachedIdx && step === status && status !== doneStatus && !isCancelled;
+			if (isCancelled) { isDone = false; isCurrent = false; }
+
 			const cls = isDone ? 'is-done' : (isCurrent ? 'is-current' : '');
 			const time = log ? new Date(log.time + 'Z').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
 
 			html += '<li class="track-timeline-item ' + cls + '">'
-				+ '<div class="track-timeline-dot">' + (icons[status] || '\u25CF') + '</div>'
+				+ '<div class="track-timeline-dot">' + (TIMELINE_ICONS[step] || '\u25CF') + '</div>'
 				+ '<div class="track-timeline-body">'
-				+ '<strong>' + (log?.label || status) + '</strong>'
+				+ '<strong>' + (log?.label || step) + '</strong>'
 				+ (time ? '<small>' + time + '</small>' : '<small>Pending</small>')
 				+ (log?.note ? '<div class="track-note">' + log.note + '</div>' : '')
 				+ '</div></li>';
 		});
+
+		// A cancelled order keeps its real status visible, whatever the flow says.
+		if (isCancelled) {
+			const log = logMap['Cancelled'];
+			const time = log ? new Date(log.time + 'Z').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
+			html += '<li class="track-timeline-item is-current">'
+				+ '<div class="track-timeline-dot">' + TIMELINE_ICONS['Cancelled'] + '</div>'
+				+ '<div class="track-timeline-body">'
+				+ '<strong>' + (log?.label || 'Cancelled') + '</strong>'
+				+ (time ? '<small>' + time + '</small>' : '<small>Pending</small>')
+				+ (log?.note ? '<div class="track-note">' + log.note + '</div>' : '')
+				+ '</div></li>';
+		}
+
 		html += '</ul>';
 		elTimeline.innerHTML = html;
 	}
@@ -561,19 +632,55 @@
 		'Out for Delivery': 'Driver on the way to you',
 	};
 
+	// Pickup-only wording. 'Ready for Collection' is a parking state with no timer,
+	// so this reads as a standing instruction rather than a countdown.
+	// Self-service collection has no code to show — the customer simply takes the food
+	// and confirms it in the Collect button below the timeline.
+	const DEMO_STEP_TEXT_PICKUP = {
+		'Ready for Collection': 'Ready — collect your food at the counter',
+	};
+
 	function renderEta(data) {
 		if (!elEta) return;
 		const est = data.estimated_minutes;
 		const demo = data.demo;
-		if (demo && demo.enabled && DEMO_STEP_TEXT[data.order_status]) {
+		const stepText = DEMO_STEP_TEXT[data.order_status] || DEMO_STEP_TEXT_PICKUP[data.order_status];
+
+		// The countdown is decided by STATUS, never by order type. An active pickup order
+		// (Pending / Accepted / Preparing) is still cooking and must show its preparation
+		// countdown exactly like a delivery order does.
+		//
+		// What must not happen is a countdown outliving the wait. 'Ready for Collection'
+		// means the food is on the counter and only the customer's walk remains, so the
+		// timer is replaced by a standing instruction; 'Collected' / 'Delivered' /
+		// 'Cancelled' are finished outright.
+		//
+		// These branches run BEFORE the numeric render so a stale or cached payload cannot
+		// resurrect a countdown — that ordering was the original "33 min remaining" bug.
+		if (data.order_status === 'Ready for Collection') {
+			elEta.innerHTML = '<strong>\u2014</strong><div><small>'
+				+ esc(DEMO_STEP_TEXT_PICKUP['Ready for Collection']) + '</small></div>';
+			return;
+		}
+		if (data.order_status === 'Delivered') {
+			elEta.innerHTML = '<strong>\u2713</strong><div><small>Delivered</small></div>';
+			return;
+		}
+		if (data.order_status === 'Collected') {
+			elEta.innerHTML = '<strong>\u2713</strong><div><small>Collected</small></div>';
+			return;
+		}
+		if (data.order_status === 'Cancelled') {
+			elEta.innerHTML = '<strong>\u2717</strong><div><small>Cancelled</small></div>';
+			return;
+		}
+
+		// Active order — the existing countdown, unchanged for both order types.
+		if (demo && demo.enabled && stepText) {
 			const left = demo.remaining != null ? Math.ceil(demo.remaining) : null;
-			elEta.innerHTML = '<strong>' + (left != null ? left + 's' : '\u2026') + '</strong><div><small>' + DEMO_STEP_TEXT[data.order_status] + '</small><br><small>Demo timing</small></div>';
+			elEta.innerHTML = '<strong>' + (left != null ? left + 's' : '\u2026') + '</strong><div><small>' + stepText + '</small><br><small>Demo timing</small></div>';
 		} else if (est != null && est > 0) {
 			elEta.innerHTML = '<strong>' + est + '</strong><div><small>min estimated</small><br><small>remaining</small></div>';
-		} else if (data.order_status === 'Delivered') {
-			elEta.innerHTML = '<strong>\u2713</strong><div><small>Delivered</small></div>';
-		} else if (data.order_status === 'Cancelled') {
-			elEta.innerHTML = '<strong>\u2717</strong><div><small>Cancelled</small></div>';
 		} else {
 			elEta.innerHTML = '<strong>\u2014</strong><div><small>Calculating</small></div>';
 		}
@@ -621,15 +728,26 @@
 			tone = 'is-ok';
 			title = 'Order completed';
 			sub = data.points_rule === 'on_complete' && pts > 0 ? '+' + ptsText + ' added to your balance. Thanks for ordering!' : 'Thanks for ordering with CafeDash!';
-		} else if (data.can_complete) {
+		} else if (data.can_collect) {
+			// Pickup only: the food is at the counter and the customer confirms the handover.
+			// Visibility is decided server-side by can_collect; collect_order.php re-checks
+			// ownership and status before writing, so hiding the button is never the guard.
 			tone = 'is-ok';
-			title = 'Your order has arrived';
+			title = 'Ready to collect';
+			sub = 'Pick up your food at the counter, then tap here to confirm you have collected it.';
+			button = '<button type="button" class="btn btn-primary" data-act="collect">Pick up / Collect</button>';
+		} else if (data.can_complete) {
+			// Wording only — the button's visibility is decided server-side by can_complete.
+			const pickup = data.order_type === 'Pickup';
+			tone = 'is-ok';
+			title = pickup ? 'Your order has been collected' : 'Your order has arrived';
 			sub = pts > 0 ? 'Tap Complete Order to collect +' + ptsText + '.' : 'Tap Complete Order to finish.';
 			button = '<button type="button" class="btn btn-primary" data-act="complete">Complete order' + (pts > 0 ? ' · +' + pts + ' pts' : '') + '</button>';
 		} else {
-			title = 'Complete Order unlocks once delivered';
+			const pickup = data.order_type === 'Pickup';
+			title = pickup ? 'Complete Order unlocks once collected' : 'Complete Order unlocks once delivered';
 			sub = pts > 0 ? 'Confirm you have your food to earn ' + ptsText + '.' : 'Confirm you have your food to finish the order.';
-			button = '<button type="button" class="btn btn-primary" disabled title="Available once delivered">Complete order</button>';
+			button = '<button type="button" class="btn btn-primary" disabled title="' + (pickup ? 'Available once collected' : 'Available once delivered') + '">Complete order</button>';
 		}
 
 		const html = '<div class="track-actions-text ' + tone + '"><strong>' + esc(title) + '</strong><small>' + esc(sub) + '</small></div>' + button;
@@ -653,10 +771,24 @@
 				});
 				if (!ok) return;
 			}
+			if (act === 'collect') {
+				// Confirmation step: a stray tap must not close the order. Collecting is not
+				// destructive, so the confirm button keeps the primary tone.
+				const ok = await CD.confirm({
+					title: 'Confirm you have collected your order?',
+					body: 'Only tap this once the food is in your hands. It marks the order as collected and unlocks Complete Order.',
+					confirmText: 'Yes, I have my food',
+					cancelText: 'Not yet',
+				});
+				if (!ok) return;
+			}
 			actionBusy = true;
 			btn.disabled = true;
 			try {
-				const res = await CD.api('tracking/api/order_actions.php', { action: act, payment_id: paymentId });
+				// Collection has its own endpoint; Cancel / Complete stay on order_actions.php.
+				const endpoint = act === 'collect' ? 'tracking/api/collect_order.php' : 'tracking/api/order_actions.php';
+				const payload = act === 'collect' ? { action: 'collect', payment_id: paymentId } : { action: act, payment_id: paymentId };
+				const res = await CD.api(endpoint, payload);
 				CD.toast(res.message || 'Done.', 'success');
 			} catch (err) {
 				CD.toast(err.message, 'error');
@@ -707,9 +839,9 @@
 
 	/**
 	 * Polling: a setTimeout loop (never overlaps), 1 s in demo mode, paused while the tab is hidden,
-	 * stopped once the order is Delivered or Cancelled.
+	 * stopped once the order is finished — Delivered / Collected / Cancelled.
 	 */
-	const isTerminal = () => lastData && (lastData.order_status === 'Delivered' || lastData.order_status === 'Cancelled');
+	const isTerminal = () => lastData && (lastData.order_status === 'Delivered' || lastData.order_status === 'Collected' || lastData.order_status === 'Cancelled');
 
 	function schedulePoll() {
 		if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }

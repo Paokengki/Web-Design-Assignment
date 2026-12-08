@@ -40,8 +40,10 @@ const TRACK_STATUS_CANCELLED       = 'Cancelled';
 //   'Ready for Pickup'     — the kitchen is done and a courier may now be assigned.
 //                            A DELIVERY state. It is the input to track_pick_driver().
 //   'Ready for Collection' — the kitchen is done and the CUSTOMER walks to the
-//                            counter with a collection code. A PICKUP state. No
-//                            courier exists, is ever chosen, or is ever notified.
+//                            counter to take the food. A PICKUP state. No courier
+//                            exists, is ever chosen, or is ever notified. Collection
+//                            is self-service: the customer confirms it themselves, so
+//                            there is no collection code and no staff gate.
 //
 // Treating them as one value would let a pickup order be handed to a courier, and
 // would let a delivery order be "collected" at the counter. Both are wrong, and
@@ -111,6 +113,35 @@ const TRACK_DEFAULT_DELIVERY_MINUTES = 20;
 const TRACK_MAP_DEFAULT_LAT = 3.0733;
 const TRACK_MAP_DEFAULT_LNG = 101.5830;
 const TRACK_MAP_DEFAULT_ZOOM = 14;
+
+/**
+ * The status an order must reach before the customer may tap "Complete Order" — and
+ * therefore the status at which its loyalty points are credited (app/loyalty.php keys
+ * off Payment.Completed_at).
+ *
+ *   Delivery → 'Delivered'
+ *   Pickup   → 'Collected'   (a pickup order is never 'Delivered': there is no courier)
+ *
+ * Kept in one place so the read-only page API (order_status.php) and the authoritative
+ * write endpoint (order_actions.php) cannot drift apart. Callers MUST pass the order
+ * type read from Payment.Order_type server-side — never a value supplied by the client.
+ */
+function track_completion_status(string $orderType): string
+{
+	return $orderType === 'Pickup' ? TRACK_STATUS_COLLECTED : TRACK_STATUS_DELIVERED;
+}
+
+/**
+ * Normalise a raw Payment.Order_type to exactly 'Delivery' or 'Pickup'.
+ *
+ * Mirrors the normalisation already used by track_demo_tick(): NULL, empty, or any
+ * unknown value reads as 'Delivery'. That keeps the default unchanged for every row
+ * written before the column existed.
+ */
+function track_order_type(?string $raw): string
+{
+	return $raw === 'Pickup' ? 'Pickup' : 'Delivery';
+}
 
 /**
  * Human-readable label for each status.
