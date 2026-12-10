@@ -77,6 +77,7 @@ layout_start(['title' => 'Cafés & menu', 'nav' => 'admin', 'active' => 'restaur
 				<label class="field"><span>Dish name</span><input class="input" name="Name" required maxlength="120"><span class="field-error"></span></label>
 				<label class="field"><span>Category</span><select class="select" name="Food_type" id="food-types"></select><span class="field-error"></span></label>
 				<label class="field"><span>Price (RM)</span><input class="input" type="number" name="amount" min="0.1" step="0.1" required><span class="field-error"></span></label>
+				<label class="field"><span>Availability</span><select class="select" name="Is_available"><option value="1">In stock</option><option value="0">Sold out</option></select><span class="field-error"></span></label>
 				<div class="field"><span class="field-label">Drink options</span><p class="tiny" id="drink-hint">Beverages get sugar &amp; ice choices automatically.</p></div>
 				<label class="field span-2"><span>Description</span><textarea class="textarea" name="detail" rows="2" maxlength="500"></textarea><span class="field-error"></span></label>
 			</div>

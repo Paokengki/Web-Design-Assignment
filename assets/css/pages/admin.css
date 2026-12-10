@@ -99,5 +99,9 @@
 .inbox-read { min-height: 360px; display: grid; align-content: start; gap: 20px; }
 .read-head { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--glass-border); }
 .read-head h2 { font-size: 20px; }
+.read-meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.read-meta dt { color: var(--text-3); }
+.read-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.read-meta a { color: var(--amber); }
 .read-body { font-size: 15px; line-height: 1.7; white-space: normal; overflow-wrap: anywhere; }
 .read-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--glass-border); }

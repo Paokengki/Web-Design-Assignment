@@ -1,6 +1,13 @@
-/* Loaded on every control-panel page: "My account" password change for the signed-in staff member. */
+/* Loaded on every control-panel page: keeps the current menu link in view, and the "My account" password change. */
 (function () {
 	'use strict';
+	// The sidebar menu scrolls when zoomed in, so make sure the page you are on is visible in it.
+	const nav = document.querySelector('.side-nav');
+	const current = nav && nav.querySelector('a.is-active');
+	if (current && nav.scrollHeight > nav.clientHeight) {
+		nav.scrollTop = current.offsetTop - nav.offsetTop - (nav.clientHeight - current.offsetHeight) / 2;
+	}
+
 	const form = document.getElementById('account-form');
 	if (!form) return;
 	CD.ajaxForm(form, 'api/admin/account.php', {

@@ -16,10 +16,10 @@
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../demo.php';
+require_once __DIR__ . '/../lifecycle.php';
 
 $action = api_start();
-track_demo_tick_all(); // demo mode: bring every open order up to date before showing it
+track_expire_unaccepted(); // cancel + refund orders no café accepted within 5 minutes
 $staff = current_staff();
 
 if (!$staff) {
@@ -78,15 +78,30 @@ switch ($action) {
 				[(int) $o['Payment_ID'], $assignedRest]
 			);
 
+			// This café's own step. In a multi-café order the overall status stays Pending until every
+			// café accepts, so once this café has accepted its buttons follow its own row instead.
+			$mine = q_one('SELECT Item_status FROM Order_Tracking_Item WHERE Payment_ID = ? AND Restaurant_ID = ?', [(int) $o['Payment_ID'], $assignedRest]);
+			$myStatus = $mine['Item_status'] ?? null;
+			$next = ($o['Order_status'] === TRACK_STATUS_PENDING && $myStatus && $myStatus !== TRACK_ITEM_PENDING)
+				? array_values(array_diff(track_item_next_statuses($myStatus), [TRACK_ITEM_COMPLETED]))
+				: track_next_statuses($o['Order_status']);
+			// Seconds left for THIS café to accept before the order is cancelled (null once accepted).
+			$acceptLeft = $myStatus === TRACK_ITEM_PENDING
+				? max(0, strtotime($o['Created_at']) + ORDER_ACCEPT_SECONDS - time())
+				: null;
+
 			$result[] = [
 				'payment_id'   => (int) $o['Payment_ID'],
 				'order_status' => $o['Order_status'],
 				'status_label' => track_status_label($o['Order_status']),
 				'status_class' => track_status_class($o['Order_status']),
+				'my_status'    => $myStatus,
+				'accept_left'  => $acceptLeft,
+				'accept_total' => ORDER_ACCEPT_SECONDS,
 				'next_statuses' => array_map(fn($s) => [
 					'status' => $s,
 					'label'  => track_status_label($s),
-				], track_next_statuses($o['Order_status'])),
+				], $next),
 				'created_at'   => $o['Created_at'],
 				'paid_at'      => $o['paid_at'],
 				'estimated'    => (int) $o['Estimated_minutes'],

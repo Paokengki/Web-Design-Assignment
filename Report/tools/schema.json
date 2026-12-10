@@ -1,0 +1,2468 @@
+{
+    "admin": {
+        "cols": [
+            {
+                "n": "Admin_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Password",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Contain_number",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Email",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "UNI",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [],
+        "unique": {
+            "Email": [
+                "Email"
+            ]
+        },
+        "rows": 1
+    },
+    "chat_message": {
+        "cols": [
+            {
+                "n": "Message_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Thread_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Sender",
+                "t": "enum('customer','restaurant','driver','admin')",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Staff_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Body",
+                "t": "varchar(1000)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_auto",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Staff_ID",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Thread_ID",
+                "rt": "chat_thread",
+                "rc": "Thread_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 19
+    },
+    "chat_thread": {
+        "cols": [
+            {
+                "n": "Thread_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Party",
+                "t": "enum('restaurant','driver','admin')",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Driver_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Customer_read_id",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Staff_read_id",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Last_message_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Driver_ID",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": {
+            "uk_thread": [
+                "Payment_ID",
+                "Party"
+            ]
+        },
+        "rows": 16
+    },
+    "contact_us": {
+        "cols": [
+            {
+                "n": "id",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "phone",
+                "t": "varchar(20)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "email",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "message",
+                "t": "text",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_read",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [],
+        "unique": [],
+        "rows": 3
+    },
+    "delivery_location": {
+        "cols": [
+            {
+                "n": "Location_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Courier_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Latitude",
+                "t": "decimal(10,7)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Longitude",
+                "t": "decimal(10,7)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Accuracy",
+                "t": "float",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Courier_ID",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 0
+    },
+    "food": {
+        "cols": [
+            {
+                "n": "Food_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Food_type",
+                "t": "varchar(100)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "detail",
+                "t": "text",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "amount",
+                "t": "decimal(10,2)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_available",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "1",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 100
+    },
+    "order_status_log": {
+        "cols": [
+            {
+                "n": "Log_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Order_status",
+                "t": "enum('Pending','Accepted','Preparing','Ready for Pickup','Assigned','Out for Delivery','Delivered','Cancelled','Completed','Ready for Collection','Collected')",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Log_Level",
+                "t": "enum('parent','item')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'parent'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Changed_By",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Note",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "Changed_By",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 46
+    },
+    "order_tracking": {
+        "cols": [
+            {
+                "n": "Tracking_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "UNI",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Courier_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Assigned_By",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Order_status",
+                "t": "enum('Pending','Accepted','Preparing','Ready for Pickup','Assigned','Out for Delivery','Delivered','Cancelled','Ready for Collection','Collected')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Pending'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Status_changed_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Ready_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Ready_notified_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Code_attempts",
+                "t": "smallint(5) unsigned",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Code_locked_until",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Delivery_Address_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Dest_Latitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Dest_Longitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Courier_Latitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Courier_Longitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Estimated_minutes",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Tracking_PIN",
+                "t": "varchar(6)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Collection_hash",
+                "t": "char(64)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Delivery_Address_ID",
+                "rt": "user_address",
+                "rc": "Address_ID"
+            },
+            {
+                "c": "Assigned_By",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Courier_ID",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": {
+            "Payment_ID": [
+                "Payment_ID"
+            ]
+        },
+        "rows": 7
+    },
+    "order_tracking_item": {
+        "cols": [
+            {
+                "n": "Item_Tracking_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Tracking_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Item_status",
+                "t": "enum('Pending','Accepted','Preparing','Ready for Pickup','Completed','Ready for Collection','Collected')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Pending'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_by",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "Tracking_ID",
+                "rt": "order_tracking",
+                "rc": "Tracking_ID"
+            },
+            {
+                "c": "Updated_by",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            }
+        ],
+        "unique": {
+            "uk_item_per_restaurant": [
+                "Payment_ID",
+                "Restaurant_ID"
+            ]
+        },
+        "rows": 9
+    },
+    "password_resets": {
+        "cols": [
+            {
+                "n": "id",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "user_id",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "token_hash",
+                "t": "varchar(64)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "expires_at",
+                "t": "datetime",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [],
+        "unique": [],
+        "rows": 1
+    },
+    "payment": {
+        "cols": [
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Order_type",
+                "t": "enum('Delivery','Pickup')",
+                "nl": "NO",
+                "k": "",
+                "d": "'Delivery'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Payment_type",
+                "t": "varchar(50)",
+                "nl": "YES",
+                "k": "",
+                "d": "'card'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Payment_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Subtotal_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": "0.00",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "SST_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": "0.00",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Discount_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": "0.00",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Promo_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Points_rule",
+                "t": "enum('legacy','on_complete')",
+                "nl": "NO",
+                "k": "",
+                "d": "'on_complete'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Currency",
+                "t": "char(3)",
+                "nl": "NO",
+                "k": "",
+                "d": "'MYR'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Payment_status",
+                "t": "enum('PENDING','SUCCEEDED','FAILED','REFUNDED')",
+                "nl": "NO",
+                "k": "",
+                "d": "'PENDING'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Provider",
+                "t": "varchar(30)",
+                "nl": "NO",
+                "k": "",
+                "d": "'STRIPE'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Provider_payment_id",
+                "t": "varchar(100)",
+                "nl": "YES",
+                "k": "UNI",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Paid_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Completed_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Refund_id",
+                "t": "varchar(100)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Refund_amount",
+                "t": "decimal(10,2)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Refunded_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Billing_note",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Receipt_reissued_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Archived_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Archived_by",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            }
+        ],
+        "unique": {
+            "Provider_payment_id": [
+                "Provider_payment_id"
+            ]
+        },
+        "rows": 15
+    },
+    "payment_item": {
+        "cols": [
+            {
+                "n": "Payment_Item_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Food_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Item_name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Item_type",
+                "t": "varchar(100)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Unit_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Quantity",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Line_total",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Sugar_level",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Ice_level",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Remark",
+                "t": "text",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Food_ID",
+                "rt": "food",
+                "rc": "Food_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 17
+    },
+    "promotion": {
+        "cols": [
+            {
+                "n": "Promo_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Code",
+                "t": "varchar(20)",
+                "nl": "NO",
+                "k": "UNI",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Title",
+                "t": "varchar(120)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Description",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Discount_percent",
+                "t": "decimal(5,2)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Max_redemptions",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Redemption_count",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Min_spend",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": "0.00",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Points_cost",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Per_user_limit",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": "1",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Starts_at",
+                "t": "datetime",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Expires_at",
+                "t": "datetime",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_active",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "1",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_by",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Created_by",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            }
+        ],
+        "unique": {
+            "Code": [
+                "Code"
+            ]
+        },
+        "rows": 12
+    },
+    "promotion_redemption": {
+        "cols": [
+            {
+                "n": "Redemption_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Promo_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Discount_amount",
+                "t": "decimal(10,2)",
+                "nl": "NO",
+                "k": "",
+                "d": "0.00",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Redeemed_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Promo_ID",
+                "rt": "promotion",
+                "rc": "Promo_ID"
+            },
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 3
+    },
+    "restaurant": {
+        "cols": [
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Address",
+                "t": "text",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Latitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Longitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_type",
+                "t": "varchar(100)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Rating",
+                "t": "decimal(3,2)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Contain_number",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Email",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [],
+        "unique": [],
+        "rows": 9
+    },
+    "restaurant_application": {
+        "cols": [
+            {
+                "n": "Application_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Name",
+                "t": "varchar(120)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_type",
+                "t": "varchar(30)",
+                "nl": "NO",
+                "k": "",
+                "d": "'Cafe'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Owner_Name",
+                "t": "varchar(100)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Email",
+                "t": "varchar(150)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Contain_number",
+                "t": "varchar(20)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Address",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Status",
+                "t": "enum('Pending','Approved','Rejected')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Pending'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Reject_reason",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Reviewed_By",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Reviewed_At",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_At",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "Reviewed_By",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 0
+    },
+    "review": {
+        "cols": [
+            {
+                "n": "Review_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Payment_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "UNI",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Rating",
+                "t": "tinyint(4)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Comment",
+                "t": "varchar(1000)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Issue_status",
+                "t": "enum('Pending','Investigating','Resolved')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Pending'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Admin_reply",
+                "t": "varchar(1000)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Replied_by",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Replied_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_hidden",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Hidden_by",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Hidden_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Edited_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Hidden_by",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Payment_ID",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Replied_by",
+                "rt": "staff",
+                "rc": "Staff_ID"
+            },
+            {
+                "c": "Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            },
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": {
+            "Payment_ID": [
+                "Payment_ID"
+            ]
+        },
+        "rows": 0
+    },
+    "staff": {
+        "cols": [
+            {
+                "n": "Staff_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "Name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Email",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "UNI",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Phone",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Password",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Role",
+                "t": "enum('Super Admin','Manager','Kitchen Staff','Courier')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Kitchen Staff'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Status",
+                "t": "enum('Active','Suspended','Deactivated')",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "'Active'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Plate_number",
+                "t": "varchar(50)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Assigned_Restaurant_ID",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Last_login_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "MUL",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Assigned_Restaurant_ID",
+                "rt": "restaurant",
+                "rc": "Restaurant_ID"
+            }
+        ],
+        "unique": {
+            "Email": [
+                "Email"
+            ]
+        },
+        "rows": 103
+    },
+    "user": {
+        "cols": [
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "User_Name",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "UNI",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Password",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Address",
+                "t": "text",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Contain_number",
+                "t": "varchar(20)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Email",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "UNI",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Profile_Image",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Suspend",
+                "t": "tinyint(1)",
+                "nl": "YES",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Deleted_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [],
+        "unique": {
+            "User_Name": [
+                "User_Name"
+            ],
+            "Email": [
+                "Email"
+            ]
+        },
+        "rows": 3
+    },
+    "user_address": {
+        "cols": [
+            {
+                "n": "Address_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Label",
+                "t": "varchar(40)",
+                "nl": "NO",
+                "k": "",
+                "d": "'Home'",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Recipient",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Phone",
+                "t": "varchar(20)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Line1",
+                "t": "varchar(255)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Line2",
+                "t": "varchar(255)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Latitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Longitude",
+                "t": "decimal(10,7)",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "City",
+                "t": "varchar(100)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Postcode",
+                "t": "varchar(10)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "State",
+                "t": "varchar(100)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Is_default",
+                "t": "tinyint(1)",
+                "nl": "NO",
+                "k": "",
+                "d": "0",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Created_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Updated_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "on update current_timestamp()",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 4
+    },
+    "user_voucher": {
+        "cols": [
+            {
+                "n": "User_Voucher_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "PRI",
+                "d": null,
+                "x": "auto_increment",
+                "c": ""
+            },
+            {
+                "n": "User_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Promo_ID",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "MUL",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Points_spent",
+                "t": "int(11)",
+                "nl": "NO",
+                "k": "",
+                "d": null,
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Redeemed_at",
+                "t": "timestamp",
+                "nl": "NO",
+                "k": "",
+                "d": "current_timestamp()",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Used_at",
+                "t": "datetime",
+                "nl": "YES",
+                "k": "",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            },
+            {
+                "n": "Used_payment_id",
+                "t": "int(11)",
+                "nl": "YES",
+                "k": "MUL",
+                "d": "NULL",
+                "x": "",
+                "c": ""
+            }
+        ],
+        "fks": [
+            {
+                "c": "Used_payment_id",
+                "rt": "payment",
+                "rc": "Payment_ID"
+            },
+            {
+                "c": "Promo_ID",
+                "rt": "promotion",
+                "rc": "Promo_ID"
+            },
+            {
+                "c": "User_ID",
+                "rt": "user",
+                "rc": "User_ID"
+            }
+        ],
+        "unique": [],
+        "rows": 1
+    }
+}

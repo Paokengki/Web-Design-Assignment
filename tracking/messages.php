@@ -6,7 +6,7 @@
  *   Courier       : chats of orders they deliver
  *   Manager / Super Admin : support chats (reply) + every other chat (read-only)
  *
- * Data: tracking/api/chat.php (as=staff), polled every 2 s.
+ * Data: tracking/api/messages.php (as=staff), polled every 2 s.
  */
 require_once __DIR__ . '/../app/bootstrap.php';
 require_once __DIR__ . '/config.php';

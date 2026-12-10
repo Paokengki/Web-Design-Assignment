@@ -11,11 +11,11 @@ if (!$cafe) {
 }
 
 $groups = [];
-foreach (q_all('SELECT Food_ID, Name, Food_type, detail, amount FROM Food WHERE Restaurant_ID = ? ORDER BY Food_type = "Beverage" DESC, Food_type, Name', [$id]) as $f) {
+foreach (q_all('SELECT Food_ID, Name, Food_type, detail, amount, Is_available FROM Food WHERE Restaurant_ID = ? ORDER BY Food_type = "Beverage" DESC, Food_type, Name', [$id]) as $f) {
 	$type = trim((string) $f['Food_type']) ?: 'Others';
 	$groups[$type][] = [
 		'id' => (int) $f['Food_ID'], 'name' => $f['Name'], 'type' => $type, 'detail' => (string) $f['detail'],
-		'price' => (float) $f['amount'], 'drink' => is_drink_type($type), 'image' => food_image_url($cafe['Name'], $f['Name']),
+		'price' => (float) $f['amount'], 'available' => (int) $f['Is_available'] === 1, 'drink' => is_drink_type($type), 'image' => food_image_url($cafe['Name'], $f['Name']),
 	];
 }
 $slug = fn(string $s) => 'cat-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($s));
@@ -51,12 +51,12 @@ layout_start(['title' => $cafe['Name'], 'nav' => 'shop', 'active' => 'cafes', 's
 			<h2><?= e($type) ?></h2>
 			<div class="dish-grid">
 				<?php foreach ($items as $it): ?>
-					<button type="button" class="dish glass card-glow" data-reveal data-dish='<?= e(json_encode($it)) ?>'>
+					<button type="button" class="dish glass card-glow<?= $it['available'] ? '' : ' is-sold-out' ?>" data-reveal<?= $it['available'] ? " data-dish='" . e(json_encode($it)) . "'" : ' disabled aria-disabled="true" title="Sold out"' ?>>
 						<span class="dish-img"><img loading="lazy" src="<?= e($it['image']) ?>" alt="" onerror="this.parentNode.classList.add('no-img');this.remove()"></span>
 						<span class="dish-body">
 							<strong><?= e($it['name']) ?></strong>
 							<?php if ($it['detail']): ?><span class="dish-detail"><?= e($it['detail']) ?></span><?php endif; ?>
-							<span class="dish-foot"><b><?= money($it['price']) ?></b><span class="dish-add" aria-hidden="true"><?= icon('plus') ?></span></span>
+							<span class="dish-foot"><b><?= money($it['price']) ?></b><?php if ($it['available']): ?><span class="dish-add" aria-hidden="true"><?= icon('plus') ?></span><?php else: ?><span class="pill pill-bad">Sold out</span><?php endif; ?></span>
 						</span>
 					</button>
 				<?php endforeach; ?>

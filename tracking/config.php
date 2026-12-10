@@ -55,9 +55,8 @@ const TRACK_STATUS_READY_COLLECTION = 'Ready for Collection';
 const TRACK_STATUS_COLLECTED        = 'Collected';
 
 // All statuses in flow order (for timeline display) — DELIVERY.
-// Deliberately unchanged by v9: track_demo_tick() walks this array to find the
-// "next" delivery status, so adding a pickup status here would make delivery orders
-// advance into a pickup state.
+// Deliberately unchanged by v9: the delivery timeline walks this array, so adding a
+// pickup status here would show pickup steps on delivery orders.
 const TRACK_STATUS_FLOW = [
 	TRACK_STATUS_PENDING,
 	TRACK_STATUS_ACCEPTED,
@@ -69,7 +68,7 @@ const TRACK_STATUS_FLOW = [
 ];
 
 // PICKUP flow order (for the pickup timeline). Note it ENDS at 'Ready for Collection':
-// 'Collected' is not reachable by the demo timer or by any automatic advance. It is
+// 'Collected' is not reachable by any automatic advance. It is
 // written only by the collection endpoints, after a code (or a manual verification)
 // has been checked. Keeping it off the end of this array is what makes that true by
 // construction rather than by a status check someone might later delete.
@@ -84,12 +83,12 @@ const TRACK_FLOW_PICKUP = [
 const TRACK_STATUS_TERMINAL = [TRACK_STATUS_DELIVERED, TRACK_STATUS_CANCELLED];
 
 // Pickup terminal statuses. 'Collected' is terminal in exactly the same sense as
-// 'Delivered': nothing may advance it, and the demo engine must stop touching it.
+// 'Delivered': nothing may advance it.
 const TRACK_TERMINAL_PICKUP = [TRACK_STATUS_COLLECTED, TRACK_STATUS_CANCELLED];
 
 // Every terminal status across both flows. Use this (not TRACK_STATUS_TERMINAL) in
 // any query that answers "is this order finished?" — otherwise Collected orders look
-// unfinished and the demo engine re-processes them forever.
+// unfinished (and the acceptance check would keep re-reading them).
 const TRACK_TERMINAL_ALL = [
 	TRACK_STATUS_DELIVERED,
 	TRACK_STATUS_CANCELLED,
@@ -134,7 +133,7 @@ function track_completion_status(string $orderType): string
 /**
  * Normalise a raw Payment.Order_type to exactly 'Delivery' or 'Pickup'.
  *
- * Mirrors the normalisation already used by track_demo_tick(): NULL, empty, or any
+ * NULL, empty, or any
  * unknown value reads as 'Delivery'. That keeps the default unchanged for every row
  * written before the column existed.
  */
@@ -254,8 +253,8 @@ function track_next_statuses(string $current): array
  * Two deliberate differences from the delivery table:
  *
  *  1. 'Collected' is RETURNED as a legal next status so the collection endpoint can
- *     validate against it — but it is reached only by that endpoint, never by the
- *     demo timer. The demo timer walks TRACK_FLOW_PICKUP, which ends one step earlier.
+ *     validate against it — but it is reached only by that endpoint, never
+ *     automatically. TRACK_FLOW_PICKUP ends one step earlier.
  *  2. There is no 'Assigned'/'Out for Delivery' entry anywhere. A pickup order has no
  *     courier, so no transition may produce one.
  *
@@ -480,48 +479,12 @@ function track_can_advance_parent(string $newParentStatus, array $childStatuses)
 }
 
 // ============================================================================
-// DEMO MODE — orders move through the lifecycle on a timer (tracking/demo.php).
-// While on, the kitchen / manager / courier pages only watch; set to false to
-// go back to moving orders by hand on those pages.
+// ORDER ACCEPTANCE — every café in an order must accept it within this many seconds
+// of it being placed, or the whole order is cancelled and refunded automatically
+// (tracking/lifecycle.php). After acceptance, orders move only when staff act:
+// kitchen → manager (assigns a courier) → courier.
 // ============================================================================
-const DEMO_MODE = true;
-
-// Seconds an order stays in each status before the demo moves it on.
-// Pending = the "Accept Order" window, when the customer can still cancel.
-//
-// ---------------------------------------------------------------------------
-// READ THIS BEFORE EDITING — the null trap
-//
-// track_demo_tick() does:  $wait = DEMO_STATUS_SECONDS[$status] ?? null;
-//                           if ($wait === null || ...) break;
-//
-// So a status with NO key here does not crash — it silently FREEZES. The order sits
-// in that status forever, and because track_demo_tick() returns early for terminal
-// statuses the freeze is invisible in the logs. That is why every status an order
-// can legitimately rest in is listed below, including the pickup ones.
-//
-// 'Cancelled', 'Delivered' and 'Collected' are terminal and intentionally absent:
-// nothing ever waits in them, because track_demo_tick() returns before this lookup.
-// ---------------------------------------------------------------------------
-const DEMO_STATUS_SECONDS = [
-	TRACK_STATUS_PENDING          => 10,
-	TRACK_STATUS_ACCEPTED         => 5,
-	TRACK_STATUS_PREPARING        => 5,
-	TRACK_STATUS_READY            => 5,
-	TRACK_STATUS_ASSIGNED         => 5,
-	TRACK_STATUS_OUT_FOR_DELIVERY => 5,
-
-	// PICKUP-ONLY key. It is a PARKING state: the demo timer must never walk out of
-	// it, because 'Collected' is only reachable by a verified collection. The entry
-	// exists purely so that track_demo_info() can report a sensible "waiting" display
-	// and so the status is not mistaken for a missing configuration. It deliberately
-	// has NO effect on advancing, because TRACK_FLOW_PICKUP ends at this status —
-	// array_search() returns the last index and there is no $next.
-	//
-	// Value is 0 rather than null: null would read as "not configured" everywhere,
-	// and 0 reads unambiguously as "not a timed transition".
-	TRACK_STATUS_READY_COLLECTION => 0,
-];
+const ORDER_ACCEPT_SECONDS = 300; // 5 minutes
 
 // Statuses in which a driver is busy (not free for a new order).
 const TRACK_DRIVER_BUSY_STATUSES = [TRACK_STATUS_ASSIGNED, TRACK_STATUS_OUT_FOR_DELIVERY];

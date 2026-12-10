@@ -6,7 +6,7 @@
  *
  * Features:
  *   - Leaflet.js map with restaurant, destination, and courier markers
- *   - Real-time courier position via AJAX polling (5s; 1s in demo mode, driver animated along the route)
+ *   - Real-time courier position via AJAX polling (5s)
  *   - Cancel order (while Pending) with Stripe refund; Complete Order (once Delivered) credits points
  *   - Private chats with the restaurant, the driver and CafeDash support
  *   - Status timeline showing fulfillment progress
@@ -112,7 +112,7 @@ layout_start([
 			</div>
 		</div>
 
-		<!-- Cancel (first 10 s) / Complete Order (once delivered) — filled by tracking-map.js -->
+		<!-- Cancel (until the café accepts, max 5 min) / Complete Order (once delivered) — filled by tracking-map.js -->
 		<div class="track-actions glass" id="track-actions" aria-live="polite"></div>
 
 		<!-- Map -->
@@ -139,9 +139,10 @@ layout_start([
 			</div>
 			<div class="order-chat-sub" id="chat-sub"></div>
 			<div class="order-chat-log" id="chat-log" role="log" aria-live="polite"></div>
-			<form class="order-chat-form" id="chat-form" autocomplete="off">
-				<input type="text" name="body" maxlength="1000" placeholder="Write a message…" aria-label="Message">
-				<button class="btn btn-primary btn-sm" type="submit">Send</button>
+			<?php // starts disabled: order-messages.js enables it, so a page without the script can't submit and reload ?>
+			<form class="order-chat-form" id="chat-form" autocomplete="off" method="post" action="#order-chat">
+				<input type="text" name="body" maxlength="1000" placeholder="Loading messages…" aria-label="Message" disabled>
+				<button class="btn btn-primary btn-sm" type="submit" disabled>Send</button>
 			</form>
 		</section>
 
@@ -176,4 +177,4 @@ layout_start([
 <?php endif; ?>
 
 <?php // page scripts load after the core (CD.api / CD.toast / CD.confirm)
-layout_end($tracking ? ['tracking/assets/js/tracking-map.js', 'tracking/assets/js/order-chat.js'] : []);
+layout_end($tracking ? ['tracking/assets/js/tracking-map.js', 'tracking/assets/js/order-messages.js'] : []);

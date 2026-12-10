@@ -78,12 +78,9 @@ layout_start([
 		const cards = document.querySelectorAll('.kitchen-order-card');
 		const counts = { Pending: 0, Accepted: 0, Preparing: 0, 'Ready for Pickup': 0 };
 		cards.forEach(c => {
-			const pill = c.querySelector('.track-pill');
-			if (!pill) return;
-			const text = pill.textContent.trim();
-			Object.keys(counts).forEach(k => {
-				if (text.includes(k)) counts[k]++;
-			});
+			// the pill shows a customer-friendly label, so count by the raw status on the card
+			const st = c.dataset.status === 'Ready for Collection' ? 'Ready for Pickup' : c.dataset.status; // pickup orders
+			if (st in counts) counts[st]++;
 		});
 		const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
 		setVal('stat-pending', counts['Pending']);

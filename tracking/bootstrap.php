@@ -95,13 +95,14 @@ function track_ensure_for_payment(int $paymentId): ?array
 	// ── 5. Create parent + children in a single transaction ────────────────────
 	// If the parent already exists, we still ensure all children exist (covers the
 	// case where the parent was created by an older version of this function).
+	$created = false;
 	db()->begin_transaction();
 	try {
 		if (!$existing) {
 			// Create the parent tracking row.
 			// INSERT IGNORE provides extra idempotency safety (the Payment_ID UNIQUE
 			// constraint would reject a duplicate, but INSERT IGNORE suppresses the error).
-			q(
+			$ins = q(
 				'INSERT IGNORE INTO Order_Tracking
 					(Payment_ID, User_ID, Restaurant_ID, Order_status, Status_changed_at, Delivery_Address_ID,
 					 Dest_Latitude, Dest_Longitude, Estimated_minutes, Tracking_PIN)
@@ -116,6 +117,7 @@ function track_ensure_for_payment(int $paymentId): ?array
 					$pin,
 				]
 			);
+			$created = $ins->affected_rows > 0; // 0 when another request created it first
 
 			// Log the initial parent status.
 			// Log_Level = 'parent' marks this as an overall order event.
@@ -151,6 +153,12 @@ function track_ensure_for_payment(int $paymentId): ?array
 		db()->rollback();
 		error_log('Tracking track_ensure_for_payment error: ' . $e->getMessage());
 		return $existing ?: null;
+	}
+
+	// First time only: the café's "order received" chat message (it starts the 5-minute acceptance window).
+	if ($created) {
+		require_once __DIR__ . '/lifecycle.php';
+		track_notify_placed($paymentId);
 	}
 
 	// ── 6. Return the parent tracking row ───────────────────────────────────────

@@ -19,18 +19,20 @@
  *   Manager / Super Admin:
  *                   Assigns courier on the PARENT row (→ Assigned).
  *                   Can only assign when ALL children are Ready for Pickup.
- *                   Can cancel any order (→ Cancelled).
+ *                   Can cancel any unfinished order (→ Cancelled, card refunded).
  *
  *   Courier:        PARENT transitions only:
  *                     Assigned → Out for Delivery → Delivered
  *                   Only for their assigned deliveries.
  *                   On Delivered, all child rows are marked 'Completed'.
  *
- * This endpoint NEVER modifies Payment.Payment_status or any Stripe data.
- * Order_status (fulfillment) and Payment_status (payment) are separate.
+ * Cancelling (kitchen or manager) refunds the card through tracking/cancel.php and notifies the
+ * customer by chat + email; no other action touches Payment or Stripe. Orders that no café
+ * accepted within 5 minutes are cancelled the same way first (tracking/lifecycle.php).
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../lifecycle.php'; // 5-minute rule, refunds, customer notices
 
 $action = api_start();
 $staff = current_staff();
@@ -58,6 +60,9 @@ if (!in_array($newStatus, $validStatuses, true)) {
 	json_out(false, null, 'Invalid status.', 422);
 }
 
+// Past the 5-minute acceptance window? It is cancelled + refunded first, so it can't be accepted late.
+track_expire_unaccepted($paymentId);
+
 // Get the parent tracking row.
 $tracking = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ?', [$paymentId]);
 if (!$tracking) json_out(false, null, 'Tracking record not found.', 404);
@@ -80,7 +85,49 @@ $children = q_all(
 // ── Role-based permission check and execution ───────────────────────────────
 $allowed = false;
 
-if ($role === 'Kitchen Staff') {
+if ($role === 'Kitchen Staff' && $newStatus === TRACK_STATUS_CANCELLED) {
+	// Kitchen cancels the ticket (e.g. an ingredient ran out) — a reason is required and kept in
+	// Order_Status_Log. Allowed until the food is ready; the customer is refunded in full.
+	$reason = trim($note);
+	if (mb_strlen($reason) < 5) json_out(false, ['fields' => ['note' => 'Give a reason of at least 5 characters.']], 'Give a reason of at least 5 characters.', 422);
+	if (mb_strlen($reason) > 200) json_out(false, ['fields' => ['note' => 'Keep the reason under 200 characters.']], 'Keep the reason under 200 characters.', 422);
+
+	$assignedRest = (int) ($staff['Assigned_Restaurant_ID'] ?? 0);
+	if ($assignedRest <= 0) json_out(false, null, 'You are not assigned to a café. Contact a manager.', 403);
+	if (!in_array($assignedRest, array_map('intval', array_column($children, 'Restaurant_ID')), true)) {
+		json_out(false, null, 'This order does not belong to your assigned café.', 403);
+	}
+	if (!in_array($currentStatus, [TRACK_STATUS_PENDING, TRACK_STATUS_ACCEPTED, TRACK_STATUS_PREPARING], true)) {
+		json_out(false, null, 'Only tickets that are Pending, Accepted or Preparing can be cancelled by the kitchen.', 422);
+	}
+
+	$db = db();
+	$db->begin_transaction();
+	try {
+		$p = q_one('SELECT * FROM Payment WHERE Payment_ID = ? FOR UPDATE', [$paymentId]);
+		$t = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ? FOR UPDATE', [$paymentId]);
+		$cafeName = (string) (q_one('SELECT Name FROM Restaurant WHERE Restaurant_ID = ?', [$assignedRest])['Name'] ?? 'the café');
+		['refunded' => $refunded] = track_refund_and_cancel($p, $t, 'Cancelled by kitchen (' . $cafeName . '): ' . $reason, 'requested_by_customer');
+		q('INSERT INTO Order_Status_Log (Payment_ID, Restaurant_ID, Order_status, Log_Level, Changed_By, Note) VALUES (?, ?, ?, ?, ?, ?)',
+			[$paymentId, $assignedRest, TRACK_STATUS_CANCELLED, 'item', $staffId, mb_substr('Kitchen cancelled the ticket: ' . $reason, 0, 255)]);
+		$db->commit();
+	} catch (\Stripe\Exception\ApiErrorException $e) {
+		$db->rollback();
+		json_out(false, null, 'The refund could not be processed: ' . $e->getMessage(), 502);
+	} catch (RuntimeException $e) {
+		$db->rollback();
+		json_out(false, null, $e->getMessage(), 503);
+	}
+	track_notify_cancelled($p, 'Sorry, ' . $cafeName . ' had to cancel it: ' . rtrim($reason, '.') . '.', $refunded);
+
+	json_out(true, [
+		'payment_id' => $paymentId,
+		'order_status' => TRACK_STATUS_CANCELLED,
+		'order_status_label' => track_status_label(TRACK_STATUS_CANCELLED),
+		'refunded' => $refunded,
+	], 'Ticket #' . $paymentId . ' cancelled' . ($refunded > 0 ? ' and RM' . number_format($refunded, 2) . ' refunded to the customer.' : '.'));
+
+} elseif ($role === 'Kitchen Staff') {
 	// Kitchen Staff update their restaurant's CHILD row only.
 	// Valid child transitions: Pending → Accepted → Preparing → Ready for Pickup
 	if (!in_array($newStatus, [TRACK_STATUS_ACCEPTED, TRACK_STATUS_PREPARING, TRACK_STATUS_READY], true)) {
@@ -168,6 +215,15 @@ if ($role === 'Kitchen Staff') {
 
 	// Return the updated tracking row + child info.
 	$updated = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ?', [$paymentId]);
+	if ($currentStatus === TRACK_STATUS_PENDING && $updated['Order_status'] !== TRACK_STATUS_PENDING) {
+		// every café has now accepted: the 5-minute countdown stops
+		try {
+			$cafe = q_one('SELECT Name FROM Restaurant WHERE Restaurant_ID = ?', [(int) (chat_order_cafe($paymentId) ?? 0)])['Name'] ?? 'The café';
+			chat_auto($paymentId, 'restaurant', "Good news! {$cafe} has accepted your order #{$paymentId} and the kitchen is getting started.");
+		} catch (Throwable $e) {
+			error_log('CafeDash accepted chat #' . $paymentId . ': ' . $e->getMessage());
+		}
+	}
 	$updatedChild = q_one('SELECT * FROM Order_Tracking_Item WHERE Item_Tracking_ID = ?', [(int) $myChild['Item_Tracking_ID']]);
 	json_out(true, [
 		'payment_id'        => $paymentId,
@@ -207,13 +263,39 @@ if ($role === 'Kitchen Staff') {
 		$allowed = true;
 
 	} elseif ($newStatus === TRACK_STATUS_CANCELLED) {
-		// Cancel — always allowed for Manager/Super Admin.
+		// Cancel — allowed for Manager/Super Admin while the order is not finished.
 		// Validate parent transition allows cancellation from current status.
 		$nextStatuses = track_next_statuses($currentStatus);
 		if (!in_array(TRACK_STATUS_CANCELLED, $nextStatuses, true)) {
 			json_out(false, null, 'Cannot cancel an order that is ' . track_status_label($currentStatus) . '.', 422);
 		}
-		$allowed = true;
+		// Same as every other cancellation: refund the card, return the voucher, free the driver, tell the customer.
+		$db = db();
+		$db->begin_transaction();
+		try {
+			$p = q_one('SELECT * FROM Payment WHERE Payment_ID = ? FOR UPDATE', [$paymentId]);
+			$t = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ? FOR UPDATE', [$paymentId]);
+			if (!$p || !$t || in_array($t['Order_status'], TRACK_TERMINAL_ALL, true)) {
+				$db->rollback();
+				json_out(false, null, 'This order is already finished.', 409);
+			}
+			$why = trim($note);
+			['refunded' => $refunded] = track_refund_and_cancel($p, $t, 'Cancelled by CafeDash (' . $staff['Name'] . ')' . ($why !== '' ? ': ' . $why : ''), 'requested_by_customer');
+			$db->commit();
+		} catch (\Stripe\Exception\ApiErrorException $e) {
+			$db->rollback();
+			json_out(false, null, 'The refund could not be processed: ' . $e->getMessage(), 502);
+		} catch (RuntimeException $e) {
+			$db->rollback();
+			json_out(false, null, $e->getMessage(), 503);
+		}
+		track_notify_cancelled($p, 'CafeDash support cancelled it' . ($why !== '' ? ': ' . rtrim($why, '.') : '') . '.', $refunded);
+		json_out(true, [
+			'payment_id' => $paymentId,
+			'order_status' => TRACK_STATUS_CANCELLED,
+			'order_status_label' => track_status_label(TRACK_STATUS_CANCELLED),
+			'refunded' => $refunded,
+		], 'Order #' . $paymentId . ' cancelled' . ($refunded > 0 ? ' and RM' . number_format($refunded, 2) . ' refunded.' : '.'));
 
 	} else {
 		json_out(false, null, 'Managers can only assign couriers or cancel orders.', 422);
@@ -277,26 +359,24 @@ try {
 		);
 	}
 
-	// If Cancelled, log a cancellation note for each child that wasn't Completed.
-	if ($newStatus === TRACK_STATUS_CANCELLED) {
-		$activeChildren = q_all(
-			'SELECT Restaurant_ID FROM Order_Tracking_Item WHERE Payment_ID = ? AND Item_status != ?',
-			[$paymentId, TRACK_ITEM_COMPLETED]
-		);
-		foreach ($activeChildren as $ac) {
-			q(
-				'INSERT INTO Order_Status_Log (Payment_ID, Restaurant_ID, Order_status, Log_Level, Changed_By, Note)
-				 VALUES (?, ?, ?, ?, ?, ?)',
-				[$paymentId, (int) $ac['Restaurant_ID'], TRACK_STATUS_CANCELLED, 'item', $staffId, 'Order cancelled by management']
-			);
-		}
-	}
-
 	db()->commit();
 } catch (Throwable $e) {
 	db()->rollback();
 	error_log('Tracking update_status (manager/courier) error: ' . $e->getMessage());
 	json_out(false, null, 'Failed to update order status.', 500);
+}
+
+// Automatic driver messages (the chat with the driver opens once one is assigned).
+try {
+	if ($newStatus === TRACK_STATUS_ASSIGNED) {
+		$driver = q_one('SELECT Name FROM Staff WHERE Staff_ID = ?', [$courierId])['Name'] ?? 'your driver';
+		$cafe = q_one('SELECT Name FROM Restaurant WHERE Restaurant_ID = ?', [(int) (chat_order_cafe($paymentId) ?? 0)])['Name'] ?? 'the café';
+		chat_auto($paymentId, 'driver', "Hi! I'm {$driver}, your driver from {$cafe}. I'll pick up your order and head your way shortly.");
+	} elseif ($newStatus === TRACK_STATUS_DELIVERED) {
+		chat_auto($paymentId, 'driver', "Your food has arrived! Enjoy your meal. Don't forget to tap Complete Order to collect your points.");
+	}
+} catch (Throwable $e) {
+	error_log('CafeDash driver chat #' . $paymentId . ': ' . $e->getMessage());
 }
 
 // Return the updated tracking row.

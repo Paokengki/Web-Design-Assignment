@@ -24,7 +24,7 @@ function cafe_row(int $id): array
 
 function foods_of(array $cafe): array
 {
-	$rows = q_all('SELECT Food_ID, Name, Food_type, detail, amount FROM Food WHERE Restaurant_ID = ? ORDER BY Food_type, Name', [(int) $cafe['Restaurant_ID']]);
+	$rows = q_all('SELECT Food_ID, Name, Food_type, detail, amount, Is_available FROM Food WHERE Restaurant_ID = ? ORDER BY Food_type, Name', [(int) $cafe['Restaurant_ID']]);
 	foreach ($rows as &$f) $f['image'] = food_image_url($cafe['Name'], $f['Name']);
 	return $rows;
 }
@@ -110,8 +110,9 @@ switch ($action) {
 	case 'save_food':
 		$c = cafe_row((int) input('Restaurant_ID'));
 		$fid = (int) input('Food_ID');
-		$d = ['Name' => input('Name'), 'Food_type' => input('Food_type'), 'detail' => input('detail'), 'amount' => input('amount')];
+		$d = ['Name' => input('Name'), 'Food_type' => input('Food_type'), 'detail' => input('detail'), 'amount' => input('amount'), 'Is_available' => input('Is_available', '1')];
 		$e = [];
+		if (!in_array($d['Is_available'], ['0', '1'], true)) $e['Is_available'] = 'Pick In stock or Sold out.';
 		if ($d['Name'] === '' || mb_strlen($d['Name']) > 120) $e['Name'] = 'Enter the dish name.';
 		if (!in_array($d['Food_type'], FOOD_TYPES, true)) $e['Food_type'] = 'Pick a category.';
 		if (!is_numeric($d['amount']) || $d['amount'] <= 0 || $d['amount'] > 9999) $e['amount'] = 'Price between RM0.10 and RM9999.';
@@ -128,9 +129,9 @@ switch ($action) {
 			$from = $dir . '/' . safe_name($old['Name']) . '.jpg';
 			$to = $dir . '/' . safe_name($d['Name']) . '.jpg';
 			if ($from !== $to && is_file($from) && !is_file($to)) rename($from, $to);
-			q('UPDATE Food SET Name = ?, Food_type = ?, detail = ?, amount = ? WHERE Food_ID = ?', [$d['Name'], $d['Food_type'], $d['detail'], round((float) $d['amount'], 2), $fid]);
+			q('UPDATE Food SET Name = ?, Food_type = ?, detail = ?, amount = ?, Is_available = ? WHERE Food_ID = ?', [$d['Name'], $d['Food_type'], $d['detail'], round((float) $d['amount'], 2), (int) $d['Is_available'], $fid]);
 		} else {
-			q('INSERT INTO Food (Restaurant_ID, Name, Food_type, detail, amount) VALUES (?, ?, ?, ?, ?)', [(int) $c['Restaurant_ID'], $d['Name'], $d['Food_type'], $d['detail'], round((float) $d['amount'], 2)]);
+			q('INSERT INTO Food (Restaurant_ID, Name, Food_type, detail, amount, Is_available) VALUES (?, ?, ?, ?, ?, ?)', [(int) $c['Restaurant_ID'], $d['Name'], $d['Food_type'], $d['detail'], round((float) $d['amount'], 2), (int) $d['Is_available']]);
 			$fid = (int) db()->insert_id;
 		}
 		place_image($img, $dir . '/' . safe_name($d['Name']) . '.jpg');

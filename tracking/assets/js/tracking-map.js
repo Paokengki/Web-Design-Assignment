@@ -7,7 +7,8 @@
  *   - Two-segment route: traveled (restaurant→courier) + remaining (courier→destination)
  *   - Courier trail showing path history
  *   - Permanent marker labels (tooltips)
- *   - Courier position updates via AJAX polling (5s interval; 1s in demo mode)
+ *   - Courier position updates via AJAX polling (5s interval)
+ *   - Live countdown of the café's 5-minute acceptance window (order cancelled + refunded at 0:00)
  *   - Demo mode: the full café → customer road route is drawn once and the driver
  *     glides along it (no routing request per position)
  *   - Cancel order (while Pending) / Complete Order (once Delivered) bar
@@ -29,7 +30,10 @@
 	if (!paymentId) return;
 
 	const POLL_INTERVAL = 5000; // 5 seconds
-	const DEMO_POLL_INTERVAL = 1000; // demo lifecycle moves every 5–10 s
+	// Acceptance countdown: the server sends seconds left; the page counts down locally between polls.
+	let acceptEndsAt = null; // Date.now() value when the café's acceptance window closes
+	const acceptLeft = () => (acceptEndsAt == null ? null : Math.max(0, Math.ceil((acceptEndsAt - Date.now()) / 1000)));
+	const mmss = (sec) => Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
 
 	// Route cache: key = "lat1,lng1,lat2,lng2", value = array of [lat,lng] waypoints
 	// Prevents re-fetching the same OSRM route on every 5s poll.
@@ -192,179 +196,10 @@
 		return null;
 	}
 
-	/* ── Demo mode map ─────────────────────────────────────────
-	 * One road route café → customer. The driver's place on it comes from
-	 * demo.progress (0–1) and is animated smoothly between polls.
-	 *
-	 * The route is first fetched immediately so the map paints straight away. If OSRM
-	 * fails, the straight line is drawn as a placeholder but marked as NOT final
-	 * (demoRouteIsRoad === false) and retried later — see demoRouteFetch().
-	 */
-	const DEMO_RETRY_DELAY_MS = 5000;  // wait between OSRM retries (poll interval is 1 s)
-	const DEMO_RETRY_MAX = 4;          // give up after this many retries, keep the straight line
-
-	let demoRoute = null;         // [[lat,lng], ...] — currently drawn geometry
-	let demoRouteIsRoad = false;  // true once the geometry came from OSRM (or the route cache)
-	let demoCum = null;           // cumulative distance at each route point
-	let demoDoneLine = null;      // part of the route already driven
-	let demoLine = null;          // the blue café → customer polyline (kept so we can setLatLngs)
-	let demoRouteKey = '';        // "lat,lng,lat,lng" the current demoRoute was built for
-	let demoRetryTimer = null;    // pending retry (setTimeout handle)
-	let demoRetryCount = 0;       // retries used for the current demoRouteKey
-	let demoRouteBusy = false;    // a fetch is in flight — guards against duplicate requests
-	let demoState = null;
-	let demoFrameId = null;
-
-	function pointAlongRoute(p) {
-		const total = demoCum[demoCum.length - 1];
-		const target = Math.max(0, Math.min(1, p)) * total;
-		let i = 0;
-		while (i < demoCum.length - 2 && demoCum[i + 1] < target) i++;
-		const seg = demoCum[i + 1] - demoCum[i] || 1;
-		const f = Math.max(0, Math.min(1, (target - demoCum[i]) / seg));
-		const a = demoRoute[i], b = demoRoute[i + 1] || a;
-		return { idx: i, pos: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f] };
-	}
-
-	function demoFrame(now) {
-		demoFrameId = null;
-		if (!demoState || !demoRoute || !map) return;
-		let p = demoState.base;
-		const moving = demoState.status === 'Out for Delivery';
-		if (moving) p = Math.min(1, demoState.base + (now - demoState.at) / 1000 / demoState.len);
-		const { idx, pos } = pointAlongRoute(p);
-		courierMarker = updateMarker(courierMarker, pos[0], pos[1], 'C', demoState.name, 'courier-marker', '#f97316');
-		if (demoDoneLine) demoDoneLine.setLatLngs(demoRoute.slice(0, idx + 1).concat([pos]));
-		if (moving && p < 1) demoFrameId = requestAnimationFrame(demoFrame);
-	}
-
-	/** Cumulative planar distance along demoRoute (used by pointAlongRoute / driver glide). */
-	function computeDemoCum(route, refLat) {
-		const k = Math.cos(refLat * Math.PI / 180);
-		const cum = [0];
-		for (let i = 1; i < route.length; i++) {
-			const dy = route[i][0] - route[i - 1][0], dx = (route[i][1] - route[i - 1][1]) * k;
-			cum.push(cum[i - 1] + Math.hypot(dx, dy));
-		}
-		return cum;
-	}
-
-	/** Drop the retry timer, if one is pending. */
-	function cancelDemoRetry() {
-		if (demoRetryTimer) { clearTimeout(demoRetryTimer); demoRetryTimer = null; }
-	}
-
-	/**
-	 * Swap the drawn route to a new geometry without adding a layer.
-	 * demoCum is rebuilt so the Delivery driver glide stays in step with the new path.
-	 */
-	function applyDemoRoute(route, isRoad, refLat) {
-		demoRoute = route;
-		demoRouteIsRoad = isRoad;
-		demoCum = computeDemoCum(route, refLat);
-
-		if (!demoLine) {
-			demoLine = L.polyline(route, { color: '#3b82f6', weight: 5, opacity: 0.8, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-			demoDoneLine = L.polyline([], { color: '#14b8a6', weight: 6, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-			map.fitBounds(demoLine.getBounds(), { padding: [50, 50], maxZoom: 16 });
-			boundsFitOnce = true;
-		} else {
-			demoLine.setLatLngs(route);
-		}
-
-		// The travelled overlay indexes into demoRoute; re-seat it on the new geometry.
-		// With demoState === null (no driver on the road yet, e.g. a Pickup order) it is
-		// left empty, exactly as before.
-		demoFrameId = null;
-		if (demoState && demoDoneLine) {
-			try { demoFrame(performance.now()); } catch (e) { /* keep the route even if the overlay fails */ }
-		}
-	}
-
-	/**
-	 * Fetch the road route and retry on failure, without ever blocking the caller.
-	 * Bounded by DEMO_RETRY_MAX attempts, spaced DEMO_RETRY_DELAY_MS apart, and never
-	 * more than one request in flight at a time.
-	 */
-	async function demoRouteFetch(rl, rg, dl, dg, key) {
-		if (demoRouteBusy) return;          // a request is already running — do not duplicate it
-		demoRouteBusy = true;
-		let road = null;
-		try {
-			road = await fetchRoadRoute(rl, rg, dl, dg);
-		} finally {
-			demoRouteBusy = false;
-		}
-
-		// The coordinates moved while we were waiting: this result is for a stale route.
-		if (key !== demoRouteKey) return;
-
-		if (road && road.length >= 2) {
-			cancelDemoRetry();
-			applyDemoRoute(road, true, rl);
-			return;
-		}
-
-		// Failed: keep whatever is drawn and schedule one more attempt, up to the cap.
-		if (demoRetryCount >= DEMO_RETRY_MAX) return;
-		demoRetryCount++;
-		cancelDemoRetry();
-		demoRetryTimer = setTimeout(() => {
-			demoRetryTimer = null;
-			if (key !== demoRouteKey || demoRouteIsRoad) return;
-			demoRouteFetch(rl, rg, dl, dg, key);
-		}, DEMO_RETRY_DELAY_MS);
-	}
-
-	async function updateMapDemo(data) {
-		const r = data.restaurant || {}, d = data.destination || {};
-		const rl = r.latitude, rg = r.longitude, dl = d.latitude, dg = d.longitude;
-		if (!map) initMap(rl ?? dl ?? 3.0733, rg ?? dg ?? 101.5830);
-		if (!map) return;
-		if (rl != null) restaurantMarker = updateMarker(restaurantMarker, rl, rg, 'R', r.name || 'Restaurant', 'rest-marker', '#14b8a6');
-		if (dl != null) destMarker = updateMarker(destMarker, dl, dg, 'D', 'Your location', 'dest-marker', '#ef4444');
-		if (rl == null || dl == null) return;
-
-		// Route identity: the café → customer endpoints. If either moves, start over —
-		// new geometry, fresh retry budget — otherwise keep the existing route.
-		const key = rl.toFixed(5) + ',' + rg.toFixed(5) + ',' + dl.toFixed(5) + ',' + dg.toFixed(5);
-		if (key !== demoRouteKey) {
-			demoRouteKey = key;
-			demoRetryCount = 0;
-			cancelDemoRetry();
-			// Cached road route if we already fetched these exact endpoints before.
-			const cached = routeCache[key];
-			if (cached && cached.length >= 2) {
-				applyDemoRoute(cached, true, rl);
-			} else {
-				// Straight line immediately so the map is never blank, then fetch properly.
-				applyDemoRoute([[rl, rg], [dl, dg]], false, rl);
-				demoRouteFetch(rl, rg, dl, dg, key);
-			}
-		}
-
-		const s = data.order_status;
-		const onRoad = data.courier && (s === 'Assigned' || s === 'Out for Delivery' || s === 'Delivered');
-		if (!onRoad) {
-			demoState = null;
-			if (courierMarker) { map.removeLayer(courierMarker); courierMarker = null; }
-			return;
-		}
-		demoState = {
-			status: s,
-			base: s === 'Delivered' ? 1 : (s === 'Out for Delivery' ? (data.demo.progress || 0) : 0),
-			len: data.demo.length || 5,
-			at: performance.now(),
-			name: data.courier.name || 'Driver',
-		};
-		if (!demoFrameId) demoFrameId = requestAnimationFrame(demoFrame);
-	}
-
 	/**
 	 * Update the map with restaurant, destination, and courier positions.
 	 */
 	async function updateMap(data) {
-		if (data.demo && data.demo.enabled) return updateMapDemo(data);
 		const restLat = data.restaurant?.latitude;
 		const restLng = data.restaurant?.longitude;
 		const destLat = data.destination?.latitude;
@@ -547,7 +382,7 @@
 			if (isCancelled) { isDone = false; isCurrent = false; }
 
 			const cls = isDone ? 'is-done' : (isCurrent ? 'is-current' : '');
-			const time = log ? new Date(log.time + 'Z').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
+			const time = log ? new Date(String(log.time).replace(' ', 'T') + '+08:00').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
 
 			html += '<li class="track-timeline-item ' + cls + '">'
 				+ '<div class="track-timeline-dot">' + (TIMELINE_ICONS[step] || '\u25CF') + '</div>'
@@ -561,7 +396,7 @@
 		// A cancelled order keeps its real status visible, whatever the flow says.
 		if (isCancelled) {
 			const log = logMap['Cancelled'];
-			const time = log ? new Date(log.time + 'Z').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
+			const time = log ? new Date(String(log.time).replace(' ', 'T') + '+08:00').toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }) : '';
 			html += '<li class="track-timeline-item is-current">'
 				+ '<div class="track-timeline-dot">' + TIMELINE_ICONS['Cancelled'] + '</div>'
 				+ '<div class="track-timeline-body">'
@@ -623,7 +458,7 @@
 	/**
 	 * Render the ETA.
 	 */
-	const DEMO_STEP_TEXT = {
+	const STEP_TEXT = {
 		'Pending': 'Waiting for the café to accept',
 		'Accepted': 'Café accepted — kitchen starting',
 		'Preparing': 'Your food is being prepared',
@@ -636,15 +471,14 @@
 	// so this reads as a standing instruction rather than a countdown.
 	// Self-service collection has no code to show — the customer simply takes the food
 	// and confirms it in the Collect button below the timeline.
-	const DEMO_STEP_TEXT_PICKUP = {
+	const STEP_TEXT_PICKUP = {
 		'Ready for Collection': 'Ready — collect your food at the counter',
 	};
 
 	function renderEta(data) {
 		if (!elEta) return;
 		const est = data.estimated_minutes;
-		const demo = data.demo;
-		const stepText = DEMO_STEP_TEXT[data.order_status] || DEMO_STEP_TEXT_PICKUP[data.order_status];
+		const stepText = STEP_TEXT[data.order_status] || STEP_TEXT_PICKUP[data.order_status];
 
 		// The countdown is decided by STATUS, never by order type. An active pickup order
 		// (Pending / Accepted / Preparing) is still cooking and must show its preparation
@@ -659,7 +493,7 @@
 		// resurrect a countdown — that ordering was the original "33 min remaining" bug.
 		if (data.order_status === 'Ready for Collection') {
 			elEta.innerHTML = '<strong>\u2014</strong><div><small>'
-				+ esc(DEMO_STEP_TEXT_PICKUP['Ready for Collection']) + '</small></div>';
+				+ esc(STEP_TEXT_PICKUP['Ready for Collection']) + '</small></div>';
 			return;
 		}
 		if (data.order_status === 'Delivered') {
@@ -676,11 +510,13 @@
 		}
 
 		// Active order — the existing countdown, unchanged for both order types.
-		if (demo && demo.enabled && stepText) {
-			const left = demo.remaining != null ? Math.ceil(demo.remaining) : null;
-			elEta.innerHTML = '<strong>' + (left != null ? left + 's' : '\u2026') + '</strong><div><small>' + stepText + '</small><br><small>Demo timing</small></div>';
+		const left = acceptLeft();
+		if (left != null) {
+			elEta.innerHTML = '<strong>' + mmss(left) + '</strong><div><small>Waiting for the café to accept</small><br><small>' + (left > 0 ? 'Not accepted by 0:00? Auto-cancel + full refund' : 'Cancelling and refunding…') + '</small></div>';
 		} else if (est != null && est > 0) {
-			elEta.innerHTML = '<strong>' + est + '</strong><div><small>min estimated</small><br><small>remaining</small></div>';
+			elEta.innerHTML = '<strong>' + est + '</strong><div><small>min estimated</small><br><small>' + (stepText ? esc(stepText) : 'remaining') + '</small></div>';
+		} else if (stepText) {
+			elEta.innerHTML = '<strong>\u2014</strong><div><small>' + esc(stepText) + '</small></div>';
 		} else {
 			elEta.innerHTML = '<strong>\u2014</strong><div><small>Calculating</small></div>';
 		}
@@ -718,12 +554,10 @@
 				? money(data.refund.amount) + ' refunded to your card — it usually shows in 5–10 working days.'
 				: (data.provider === 'VOUCHER' ? 'Your voucher is back in your account.' : 'Nothing was charged.');
 		} else if (data.can_cancel) {
-			const left = data.demo && data.demo.enabled && data.demo.remaining != null ? Math.ceil(data.demo.remaining) : null;
+			const left = acceptLeft();
 			title = 'Changed your mind?';
-			sub = left != null
-				? 'You can cancel for ' + left + ' more second' + (left === 1 ? '' : 's') + ', until the café accepts.' + (data.amount > 0 ? ' You get a full refund.' : '')
-				: 'You can cancel until the café accepts your order.';
-			button = '<button type="button" class="btn btn-danger" data-act="cancel">Cancel order' + (left != null ? ' (' + left + 's)' : '') + '</button>';
+			sub = 'You can cancel until the café accepts your order' + (left != null ? ' (' + mmss(left) + ' left)' : '') + '.' + (data.amount > 0 ? ' You get a full refund.' : '');
+			button = '<button type="button" class="btn btn-danger" data-act="cancel">Cancel order</button>';
 		} else if (data.completed) {
 			tone = 'is-ok';
 			title = 'Order completed';
@@ -824,6 +658,7 @@
 				return;
 			}
 			lastData = json.data;
+			acceptEndsAt = lastData.accept ? Date.now() + lastData.accept.remaining * 1000 : null;
 			renderStatus(lastData);
 			renderEta(lastData);
 			renderTimeline(lastData);
@@ -838,7 +673,7 @@
 	}
 
 	/**
-	 * Polling: a setTimeout loop (never overlaps), 1 s in demo mode, paused while the tab is hidden,
+	 * Polling: a setTimeout loop (never overlaps), every 5 s, paused while the tab is hidden,
 	 * stopped once the order is finished — Delivered / Collected / Cancelled.
 	 */
 	const isTerminal = () => lastData && (lastData.order_status === 'Delivered' || lastData.order_status === 'Collected' || lastData.order_status === 'Cancelled');
@@ -846,13 +681,22 @@
 	function schedulePoll() {
 		if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
 		if (document.hidden || isTerminal()) return;
-		const ms = lastData && lastData.demo && lastData.demo.enabled ? DEMO_POLL_INTERVAL : POLL_INTERVAL;
+		// Poll sooner once the acceptance window has run out, so the auto-cancel shows quickly.
+		const left = acceptLeft();
+		const ms = left != null && left <= 0 ? 2000 : POLL_INTERVAL;
 		pollTimer = setTimeout(async () => {
 			pollTimer = null;
 			await fetchTracking();
 			schedulePoll();
 		}, ms);
 	}
+
+	// Tick the acceptance countdown every second between polls.
+	setInterval(() => {
+		if (!lastData || acceptEndsAt == null || document.hidden) return;
+		renderEta(lastData);
+		renderActions(lastData);
+	}, 1000);
 
 	async function startPolling() {
 		await fetchTracking();

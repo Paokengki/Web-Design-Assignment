@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+  body { margin: 0; background: #fff; font-family: Arial, Helvetica, sans-serif; }
+  #wrap { display: inline-block; padding: 24px; background: #fff; }
+  #wrap svg { max-width: none !important; }
+  .cluster rect{fill:#fafafa !important;stroke:#555 !important;stroke-width:1.5px !important} .cluster-label{font-weight:bold} .edgeLabel{font-size:15px}
+</style></head><body><div id="wrap"><pre class="mermaid">flowchart TB
+  subgraph T1["Tier 1 – Presentation (web browser)"]
+    direction LR
+    U1["Customer pages&lt;br/>Home, Café menu, Cart, Checkout,&lt;br/>Orders, Reviews, Track order"]
+    U2["Control panel pages&lt;br/>Promotions, Staff, Members, Cafés &amp; menu,&lt;br/>Reviews, Bills, Live orders"]
+    U3["Kitchen and Courier dashboards"]
+    U4["HTML5 + CSS3 + JavaScript (fetch API)&lt;br/>GSAP animation, Leaflet map"]
+  end
+  subgraph T2["Tier 2 – Application / Business logic (Apache + PHP 8.2)"]
+    direction LR
+    P1["Page controllers&lt;br/>customer/, admin/ and tracking/ folders"]
+    P2["JSON APIs&lt;br/>api/ and tracking/api/ folders"]
+    P3["Shared services&lt;br/>cart, payments, promo, reviews, loyalty"]
+    P4["Security&lt;br/>sessions, roles, CSRF token, password_hash"]
+  end
+  subgraph T3["Tier 3 – Data (MariaDB cafedash_db)"]
+    direction LR
+    D1[("20 tables&lt;br/>User, Payment, Food, Promotion,&lt;br/>Order_Tracking, Review …")]
+    D2[("Image files&lt;br/>material/&amp;lt;café&amp;gt;/&amp;lt;dish&amp;gt;.jpg")]
+  end
+  EXT1["Stripe Checkout&lt;br/>(card payments &amp; refunds)"]
+  EXT2["OpenStreetMap tiles"]
+  T1 -- "HTTP requests / fetch() calls ⇅ HTML pages and JSON responses" --> T2
+  T2 -- "prepared SQL statements (mysqli) ⇅ result sets" --> T3
+  T2 -- "HTTPS API" --> EXT1
+  T1 -- "map tiles" --> EXT2
+</pre></div>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'base', 
+    themeVariables: { fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '18px', primaryColor: '#ffffff', primaryBorderColor: '#222222', lineColor: '#222222', primaryTextColor: '#111111', edgeLabelBackground: '#ffffff', tertiaryColor: '#ffffff' },
+    flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 30, rankSpacing: 60, padding: 12, subGraphTitleMargin: { top: 8, bottom: 22 }, wrappingWidth: 220 },
+    er: { fontSize: 18, useMaxWidth: false }, class: { useMaxWidth: false }, maxTextSize: 200000 });
+  mermaid.run({ querySelector: '.mermaid' }).then(() => {
+    document.querySelectorAll('#wrap svg').forEach((svg) => {
+      const vb = svg.viewBox.baseVal;
+      svg.setAttribute('width', vb.width); svg.setAttribute('height', vb.height); svg.style.maxWidth = 'none';
+      // Gane & Sarson data store: open on the right, with a divider after the store ID (D1, D2 ...)
+      svg.querySelectorAll('g.node.store').forEach((g) => {
+        const r = g.querySelector('rect'); if (!r) return;
+        const w = +r.getAttribute('width'), h = +r.getAttribute('height'), x = +r.getAttribute('x'), y = +r.getAttribute('y');
+        r.setAttribute('stroke-dasharray', w + ' ' + h + ' ' + (w + h));
+        const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        const sid = g.querySelector('.sid');
+        const rb = r.getBoundingClientRect();
+        const k = w / rb.width; // screen px -> svg units
+        const dx = sid ? x + (sid.getBoundingClientRect().right - rb.left) * k + 10 : x + 46;
+        ln.setAttribute('x1', dx); ln.setAttribute('x2', dx); ln.setAttribute('y1', y); ln.setAttribute('y2', y + h);
+        ln.setAttribute('stroke', '#222'); ln.setAttribute('stroke-width', '1.6');
+        r.parentNode.insertBefore(ln, r.nextSibling);
+      });
+      
+    });
+    window.__done = true; }).catch((e) => { window.__err = String(e); });
+</script></body></html>

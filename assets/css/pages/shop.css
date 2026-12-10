@@ -43,6 +43,9 @@
 .dish-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .dish { display: flex; flex-direction: column; padding: 8px; border-radius: 22px; text-align: left; cursor: pointer; color: inherit; font: inherit; transition: transform .35s var(--ease), border-color .3s; }
 .dish:hover { transform: translateY(-3px); border-color: var(--glass-border-hi); }
+.dish.is-sold-out { cursor: not-allowed; opacity: .55; }
+.dish.is-sold-out:hover { transform: none; }
+.dish.is-sold-out img { filter: grayscale(1); }
 .dish-img { display: block; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: linear-gradient(135deg, rgba(245,165,36,.15), rgba(139,92,246,.15)); }
 .dish-img img { width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--ease); }
 .dish:hover .dish-img img { transform: scale(1.06); }

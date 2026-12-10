@@ -191,6 +191,8 @@ layout_start(['title' => 'Dashboard', 'nav' => 'shop', 'active' => 'dashboard', 
 						</button>
 						<span class="tiny" id="gps-status" style="opacity:.6;"></span>
 					</div>
+					<div id="address-map" class="address-map" role="application" aria-label="Map: tap or drag the pin to set the delivery point"></div>
+					<p class="tiny" style="opacity:.6;margin:6px 0 10px;">Tap the map or drag the pin to fine-tune. The address fields are filled in from OpenStreetMap.</p>
 					<label class="check" style="font-size:12px;opacity:.7;">
 						<input type="checkbox" name="GeocodeConsent" value="1">
 						Allow automatic address-to-map conversion via OpenStreetMap Nominatim. Your address text is sent to their free geocoding service to find your map location.
@@ -249,4 +251,12 @@ layout_start(['title' => 'Dashboard', 'nav' => 'shop', 'active' => 'dashboard', 
 	</div>
 </div>
 
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+	integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+	.address-map { height: 240px; border-radius: 14px; overflow: hidden; border: 1px solid var(--border, rgba(255,255,255,.1)); background: rgba(255,255,255,.04); }
+	.address-map .leaflet-control-attribution { font-size: 10px; }
+</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+	integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin></script>
 <?php layout_end(['pages/dashboard.js', 'pages/rewards.js']);
