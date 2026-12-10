@@ -1,14 +1,14 @@
 /**
  * Messages inbox — staff (tracking/messages.php) and customers (customer/messages.php).
  * <div id="inbox" data-as="staff|customer">. Polls the thread list and the open
- * conversation every 2 s via tracking/api/chat.php.
+ * conversation every 2 s via tracking/api/messages.php.
  */
 (function () {
 	'use strict';
 	const root = document.getElementById('inbox');
 	if (!root || !window.CD) return;
 
-	const API = 'tracking/api/chat.php';
+	const API = 'tracking/api/messages.php';
 	const AS = root.dataset.as === 'customer' ? 'customer' : 'staff';
 	const isMine = (sender) => (AS === 'customer' ? sender === 'customer' : sender !== 'customer');
 	const POLL_MS = 2000;

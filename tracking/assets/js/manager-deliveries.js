@@ -2,7 +2,7 @@
  * Manager delivery dashboard — assign couriers, monitor active deliveries.
  *
  * Tabs: Ready for Pickup | Active Deliveries
- * Actions: Assign courier to a ready order
+ * Actions: Assign courier to a ready order; cancel an order (card refunded, customer told by chat + email)
  * Polling: 5s for auto-refresh
  */
 (function () {
@@ -62,7 +62,9 @@
 				+ '\u{1F4CD} ' + (o.address || 'No address') + '<br>'
 				+ '\u{1F464} ' + (o.customer_name || 'Customer') + ' \u00b7 \u{1F4DE} ' + (o.customer_phone || 'N/A')
 				+ '</div>'
+				+ '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
 				+ '<button class="btn btn-sm btn-primary" data-assign data-payment="' + o.payment_id + '">Assign Courier</button>'
+				+ '<button class="btn btn-sm btn-ghost" data-cancel-order data-payment="' + o.payment_id + '">Cancel order</button></div>'
 				+ '</div>';
 		}).join('');
 	}
@@ -88,9 +90,71 @@
 				+ '\u{1F4CD} ' + (d.address || 'No address') + '<br>'
 				+ '\u{1F464} ' + (d.customer_name || 'Customer') + ' \u00b7 \u{1F4DE} ' + (d.customer_phone || 'N/A')
 				+ '</div>'
+				+ (d.order_status === 'Assigned'
+					? '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+						+ '<button class="btn btn-sm btn-primary" data-reassign data-payment="' + d.payment_id + '">Reassign Courier</button>'
+						+ '<button class="btn btn-sm btn-ghost" data-unassign data-payment="' + d.payment_id + '">Remove Courier</button>'
+						+ '<button class="btn btn-sm btn-ghost" data-cancel-order data-payment="' + d.payment_id + '">Cancel order</button></div>'
+					: '<small style="opacity:.6;">The courier is on the way, so the assignment can no longer be changed.</small>')
 				+ '</div>';
 		}).join('');
 	}
+
+	/** Remove the courier from an Assigned order (reason required). Resolves true when removed. */
+	async function unassign(paymentId, reassign) {
+		const reason = await CD.confirm({
+			title: (reassign ? 'Reassign' : 'Remove') + ' courier for Order #' + paymentId + '?',
+			body: reassign
+				? 'The current courier is removed, then you pick another one.'
+				: 'The order goes back to Ready for Pickup so another courier can be assigned.',
+			confirmText: reassign ? 'Remove & pick new courier' : 'Remove courier',
+			cancelText: 'Keep courier',
+			danger: !reassign,
+			input: { label: 'Reason (e.g. driver unavailable)' },
+		});
+		if (reason === false) return false;
+		try {
+			const data = await CD.api('tracking/api/manager_deliveries.php', { action: 'unassign_courier', payment_id: paymentId, reason });
+			CD.toast(data._message || 'Courier removed.', 'success');
+			fetchData();
+			return true;
+		} catch (err) {
+			CD.toast(err.message, 'error');
+			return false;
+		}
+	}
+
+	/** Cancel an order: the card is refunded and the customer gets a chat message + email. */
+	async function cancelOrder(btn) {
+		const paymentId = btn.dataset.payment;
+		const reason = await CD.confirm({
+			title: 'Cancel Order #' + paymentId + '?',
+			body: 'The customer gets a full refund and is told by chat and email. This cannot be undone.',
+			confirmText: 'Cancel order',
+			cancelText: 'Keep order',
+			danger: true,
+			input: { label: 'Reason shown to the customer (e.g. no couriers available)' },
+		});
+		if (reason === false) return;
+		btn.disabled = true;
+		try {
+			const data = await CD.api('tracking/api/update_status.php', { action: 'update_status', payment_id: paymentId, new_status: 'Cancelled', note: reason });
+			CD.toast(data._message || 'Order cancelled.', 'success');
+			fetchData();
+		} catch (err) {
+			CD.toast(err.message, 'error');
+			btn.disabled = false;
+		}
+	}
+
+	document.addEventListener('click', async (ev) => {
+		const cx = ev.target.closest('[data-cancel-order]');
+		if (cx) { cancelOrder(cx); return; }
+		const rm = ev.target.closest('[data-unassign]');
+		if (rm) { unassign(rm.dataset.payment, false); return; }
+		const re = ev.target.closest('[data-reassign]');
+		if (re && await unassign(re.dataset.payment, true)) openAssign(re.dataset.payment);
+	});
 
 	async function fetchData() {
 		try {
@@ -112,17 +176,19 @@
 	});
 
 	// Assign courier modal.
-	document.addEventListener('click', async (ev) => {
+	document.addEventListener('click', (ev) => {
 		const btn = ev.target.closest('[data-assign]');
-		if (!btn) return;
-		const paymentId = btn.dataset.payment;
+		if (btn) openAssign(btn.dataset.payment);
+	});
+
+	async function openAssign(paymentId) {
 
 		// Fetch available couriers.
 		try {
 			const data = await api('tracking/api/manager_deliveries.php', { action: 'available_couriers' });
 			const couriers = data.couriers || [];
 			if (couriers.length === 0) {
-				alert('No available couriers. All couriers may be on active deliveries.');
+				CD.toast('No available couriers. All couriers may be on active deliveries.', 'error');
 				return;
 			}
 
@@ -133,7 +199,7 @@
 				+ '<h3>Assign Courier to Order #' + paymentId + '</h3>'
 				+ '<div class="assign-courier-list">' + couriers.map(c => {
 					return '<div class="assign-courier-item" data-courier="' + c.id + '">'
-						+ '<div><strong>' + c.name + '</strong>'
+						+ '<div><strong style="display:block">' + c.name + '</strong>'
 						+ '<small>' + (c.phone || '') + (c.plate_number ? ' \u00b7 ' + c.plate_number : '') + '</small></div>'
 						+ '<span class="btn btn-sm btn-primary">Assign</span></div>';
 				}).join('') + '</div>'
@@ -157,15 +223,16 @@
 						new_status: 'Assigned',
 						courier_id: courierId,
 					});
+					CD.toast('Courier assigned to Order #' + paymentId + '.', 'success');
 					fetchData();
 				} catch (err) {
-					alert(err.message);
+					CD.toast(err.message, 'error');
 				}
 			});
 		} catch (err) {
-			alert(err.message);
+			CD.toast(err.message, 'error');
 		}
-	});
+	}
 
 	function startPolling() {
 		fetchData();

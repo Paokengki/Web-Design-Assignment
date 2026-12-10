@@ -90,7 +90,7 @@
 				<button class="btn btn-sm btn-primary" data-act="add-food">${icon('plus')}Add dish</button>
 			</div>
 			<div class="table-scroll"><table class="table">
-				<thead><tr><th>Dish</th><th>Category</th><th>Price</th><th><span class="sr-only">Actions</span></th></tr></thead>
+				<thead><tr><th>Dish</th><th>Category</th><th>Price</th><th>Availability</th><th><span class="sr-only">Actions</span></th></tr></thead>
 				<tbody>${
 					shown.length
 						? shown
@@ -99,11 +99,12 @@
 						<td><div class="who"><span class="dish-thumb"><img src="${esc(f.image)}" alt="" loading="lazy" onerror="this.remove()"></span><div><strong>${esc(f.Name)}</strong><small>${esc(f.detail || '')}</small></div></div></td>
 						<td><span class="pill pill-muted">${esc(f.Food_type)}</span></td>
 						<td class="num"><strong>${money(f.amount)}</strong></td>
+						<td>${Number(f.Is_available) === 1 ? '<span class="pill pill-ok"><span class="dot"></span>In stock</span>' : '<span class="pill pill-bad"><span class="dot"></span>Sold out</span>'}</td>
 						<td style="text-align:right;white-space:nowrap"><button class="icon-btn" data-act="edit-food" aria-label="Edit ${esc(f.Name)}">${icon('edit')}</button><button class="icon-btn danger" data-act="delete-food" aria-label="Delete ${esc(f.Name)}">${icon('trash')}</button></td>
 					</tr>`
 								)
 								.join('')
-						: `<tr><td colspan="4"><div class="empty">${foods.length ? 'No dishes match.' : 'No dishes yet — add the first one.'}</div></td></tr>`
+						: `<tr><td colspan="5"><div class="empty">${foods.length ? 'No dishes match.' : 'No dishes yet — add the first one.'}</div></td></tr>`
 				}</tbody>
 			</table></div>
 		</div>`;
@@ -135,11 +136,12 @@
 	function openFood(f) {
 		CD.clearErrors(foodForm);
 		foodForm.reset();
+		if (f) CD.fillForm(foodForm, f);
+		// set after fillForm: a dish row has no Restaurant_ID, so fillForm would blank it
 		foodForm.elements.Restaurant_ID.value = current.cafe.Restaurant_ID;
 		foodForm.elements.Food_ID.value = f ? f.Food_ID : '';
 		document.getElementById('food-title').textContent = f ? `Edit ${f.Name}` : 'Add dish';
 		document.getElementById('food-sub').textContent = current.cafe.Name;
-		if (f) CD.fillForm(foodForm, f);
 		setPreview(foodForm, f ? f.image + '?v=' + Date.now() : null);
 		modal.open('food-modal');
 	}

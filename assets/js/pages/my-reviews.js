@@ -83,7 +83,8 @@
 
 	/* ---------------------------------------------- rate / edit form */
 	const counter = document.getElementById('rv-count');
-	const updateCount = () => (counter.textContent = `${form.elements.Comment.value.length} / 1000`);
+	// Count like the server does: leading / trailing spaces and line breaks are trimmed before the 10-character check.
+	const updateCount = () => (counter.textContent = `${form.elements.Comment.value.trim().length} / 1000`);
 	form.elements.Comment.addEventListener('input', updateCount);
 
 	function openForm(r, o) {

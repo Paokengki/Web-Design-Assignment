@@ -28,4 +28,4 @@ layout_start(['title' => 'Feedback', 'nav' => 'admin', 'active' => 'feedback', '
 		<div class="empty-detail"><?= icon('inbox') ?><p>Select a message to read it.</p></div>
 	</section>
 </div>
-<?php layout_end(['pages/feedback.js']);
+<?php layout_end(['pages/admin-feedback.js']);

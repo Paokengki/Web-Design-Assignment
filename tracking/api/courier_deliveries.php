@@ -9,10 +9,10 @@
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../demo.php';
+require_once __DIR__ . '/../lifecycle.php';
 
 $action = api_start();
-track_demo_tick_all(); // demo mode: bring every open order up to date before showing it
+track_expire_unaccepted(); // cancel + refund orders no café accepted within 5 minutes
 $staff = current_staff();
 
 if (!$staff) {

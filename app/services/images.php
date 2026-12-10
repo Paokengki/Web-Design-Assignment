@@ -61,6 +61,7 @@ function save_uploaded_jpeg(array $file, string $dest, int $maxSide = 1600): ?st
 
 	$src = @$readers[$info['mime']]($file['tmp_name']);
 	if (!$src) return 'That image could not be read.';
+	if ($info['mime'] === 'image/jpeg') $src = image_apply_orientation($src, jpeg_orientation($file['tmp_name']));
 	[$w, $h] = [imagesx($src), imagesy($src)];
 	$scale = min(1, $maxSide / max($w, $h));
 	$nw = max(1, (int) round($w * $scale));
@@ -72,4 +73,63 @@ function save_uploaded_jpeg(array $file, string $dest, int $maxSide = 1600): ?st
 	imagedestroy($src);
 	imagedestroy($out);
 	return $ok ? null : 'Could not save the image.';
+}
+
+/**
+ * EXIF orientation of a JPEG (1 = upright). Phones store photos sideways plus this tag;
+ * GD ignores it and re-encoding drops it, so without this the saved photo comes out rotated.
+ * Reads the tag directly from the file, so it also works where the exif extension is missing.
+ */
+function jpeg_orientation(string $path): int
+{
+	if (function_exists('exif_read_data')) {
+		$exif = @exif_read_data($path);
+		if (!empty($exif['Orientation'])) return (int) $exif['Orientation'];
+	}
+	$fh = @fopen($path, 'rb');
+	if (!$fh) return 1;
+	$data = fread($fh, 131072); // the EXIF block sits at the start of the file
+	fclose($fh);
+	if (strncmp($data, "\xFF\xD8", 2) !== 0) return 1;
+	$pos = 2;
+	$len = strlen($data);
+	while ($pos + 4 <= $len && $data[$pos] === "\xFF") {
+		$marker = ord($data[$pos + 1]);
+		$size = unpack('n', substr($data, $pos + 2, 2))[1];
+		if ($marker === 0xE1 && substr($data, $pos + 4, 6) === "Exif\0\0") {
+			$tiff = substr($data, $pos + 10, $size - 8);
+			$le = substr($tiff, 0, 2) === 'II';
+			$u16 = fn($o) => strlen($tiff) >= $o + 2 ? unpack($le ? 'v' : 'n', substr($tiff, $o, 2))[1] : 0;
+			$u32 = fn($o) => strlen($tiff) >= $o + 4 ? unpack($le ? 'V' : 'N', substr($tiff, $o, 4))[1] : 0;
+			$ifd = $u32(4);
+			$count = $u16($ifd);
+			for ($i = 0; $i < $count; $i++) {
+				$entry = $ifd + 2 + $i * 12;
+				if ($u16($entry) === 0x0112) {
+					$o = $u16($entry + 8);
+					return $o >= 1 && $o <= 8 ? $o : 1;
+				}
+			}
+			return 1;
+		}
+		if ($marker === 0xDA) break; // image data starts: no EXIF
+		$pos += 2 + $size;
+	}
+	return 1;
+}
+
+/** Turn a GD image upright for the given EXIF orientation (1–8). */
+function image_apply_orientation(GdImage $img, int $orientation): GdImage
+{
+	if ($orientation <= 1 || $orientation > 8) return $img;
+	if (in_array($orientation, [2, 4, 5, 7], true)) imageflip($img, IMG_FLIP_HORIZONTAL);
+	$angle = [3 => 180, 4 => 180, 5 => 90, 6 => 270, 7 => 270, 8 => 90][$orientation] ?? 0;
+	if ($angle) {
+		$rotated = imagerotate($img, $angle, 0);
+		if ($rotated) {
+			imagedestroy($img);
+			$img = $rotated;
+		}
+	}
+	return $img;
 }

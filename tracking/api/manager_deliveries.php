@@ -12,10 +12,10 @@
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../demo.php';
+require_once __DIR__ . '/../lifecycle.php';
 
 $action = api_start();
-track_demo_tick_all(); // demo mode: bring every open order up to date before showing it
+track_expire_unaccepted(); // cancel + refund orders no café accepted within 5 minutes
 $staff = current_staff();
 
 if (!$staff) {
@@ -158,6 +158,31 @@ switch ($action) {
 		], $couriers);
 
 		json_out(true, ['couriers' => $result]);
+		break;
+
+	case 'unassign_courier':
+		// Remove the courier from an order that has not left the café yet (e.g. the driver
+		// became unavailable). The order goes back to 'Ready for Pickup' so another courier
+		// can be assigned (Reassign = remove + assign). The reason is kept in Order_Status_Log.
+		$pid = (int) input('payment_id', '0');
+		$reason = trim((string) input('reason'));
+		if ($pid <= 0) json_out(false, null, 'payment_id is required.', 422);
+		$errors = [];
+		if (mb_strlen($reason) < 5) $errors['reason'] = 'Give a reason of at least 5 characters.';
+		elseif (mb_strlen($reason) > 200) $errors['reason'] = 'Keep the reason under 200 characters.';
+		if ($errors) json_out(false, ['fields' => $errors], $errors['reason'], 422);
+
+		$t = q_one('SELECT t.Tracking_ID, t.Order_status, t.Courier_ID, s.Name AS courier_name
+			FROM Order_Tracking t LEFT JOIN Staff s ON s.Staff_ID = t.Courier_ID WHERE t.Payment_ID = ?', [$pid]);
+		if (!$t) json_out(false, null, 'Order not found.', 404);
+		if ($t['Order_status'] !== TRACK_STATUS_ASSIGNED || !$t['Courier_ID']) {
+			json_out(false, null, 'Only an order that is Assigned (not yet out for delivery) can have its courier removed.', 422);
+		}
+		q('UPDATE Order_Tracking SET Order_status = ?, Courier_ID = NULL, Assigned_By = NULL, Status_changed_at = NOW(), Updated_at = NOW() WHERE Tracking_ID = ?',
+			[TRACK_STATUS_READY, (int) $t['Tracking_ID']]);
+		q('INSERT INTO Order_Status_Log (Payment_ID, Order_status, Log_Level, Changed_By, Note) VALUES (?, ?, ?, ?, ?)',
+			[$pid, TRACK_STATUS_READY, 'parent', (int) $staff['Staff_ID'], mb_substr('Courier ' . $t['courier_name'] . ' removed: ' . $reason, 0, 255)]);
+		json_out(true, ['payment_id' => $pid], 'Courier ' . $t['courier_name'] . ' removed. Order #' . $pid . ' is back in Ready for Pickup.');
 		break;
 
 	default:

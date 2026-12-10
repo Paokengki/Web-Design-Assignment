@@ -2,15 +2,15 @@
 /**
  * Customer order actions (AJAX). Signed-in customer, own orders only.
  *
- * POST action = cancel   (payment_id) → only while the order is still Pending (the 10-second
- *                                        "Accept Order" window). Stops the lifecycle, refunds the card
- *                                        through Stripe, returns any voucher, frees the driver slot.
+ * POST action = cancel   (payment_id) → only while the order is still Pending (until the café accepts,
+ *                                        at most 5 minutes). Refunds the card through Stripe, returns any
+ *                                        voucher, and sends the refund notice (chat + email).
  *      action = complete (payment_id) → only once Delivered. Marks the order complete, which is
  *                                        when its loyalty points are credited (app/loyalty.php).
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../demo.php';
+require_once __DIR__ . '/../lifecycle.php'; // track_refund_and_cancel(), track_notify_cancelled()
 require_once __DIR__ . '/../../app/services/payments.php';
 require_once __DIR__ . '/../../app/loyalty.php';
 
@@ -19,25 +19,8 @@ $user = require_customer();
 $uid = (int) $user['User_ID'];
 $pid = (int) input('payment_id');
 
-// Bring the order up to date first: if the 10 seconds have passed, the restaurant has already accepted.
-track_demo_tick($pid);
-
-/** Give back the voucher an order used, so a cancelled order costs the customer nothing. */
-function return_order_voucher(array $payment): void
-{
-	if (!$payment['Promo_ID']) return;
-	$promoId = (int) $payment['Promo_ID'];
-	$pid = (int) $payment['Payment_ID'];
-	$uv = q_one('SELECT User_Voucher_ID FROM User_Voucher WHERE Used_payment_id = ?', [$pid]);
-	if ($uv) {
-		// points reward: becomes unused again (its stock was counted when redeemed, so no counter change)
-		q('UPDATE User_Voucher SET Used_at = NULL, Used_payment_id = NULL WHERE User_Voucher_ID = ?', [(int) $uv['User_Voucher_ID']]);
-	} else {
-		// free code: one fewer use, and the customer may use it again
-		q('UPDATE Promotion SET Redemption_count = GREATEST(Redemption_count - 1, 0) WHERE Promo_ID = ?', [$promoId]);
-	}
-	q('DELETE FROM Promotion_Redemption WHERE Payment_ID = ?', [$pid]);
-}
+// Apply the 5-minute rule first, so a cancel after the deadline sees the auto-cancel.
+track_expire_unaccepted($pid);
 
 switch ($action) {
 	case 'cancel':
@@ -50,21 +33,8 @@ switch ($action) {
 			if ($t['Order_status'] === TRACK_STATUS_CANCELLED) throw new InvalidArgumentException('This order is already cancelled.');
 			if ($t['Order_status'] !== TRACK_STATUS_PENDING) throw new InvalidArgumentException('Too late to cancel — the restaurant has already accepted your order.');
 
-			// 1. Refund the card first: if Stripe refuses, nothing is cancelled.
-			$refundId = null;
-			$refunded = 0.0;
-			if ($p['Provider'] === 'STRIPE' && (float) $p['Payment_amount'] > 0) {
-				if (!stripe_ready()) throw new RuntimeException('Refunds need Stripe, which isn’t set up on this server.');
-				$refund = \Stripe\Refund::create(['payment_intent' => $p['Provider_payment_id'], 'reason' => 'requested_by_customer']);
-				$refundId = $refund->id;
-				$refunded = round($refund->amount / 100, 2);
-			}
-
-			// 2. Cancel the order and record the refund.
-			q("UPDATE Payment SET Payment_status = 'REFUNDED', Refund_id = ?, Refund_amount = ?, Refunded_at = NOW() WHERE Payment_ID = ?", [$refundId, $refunded, $pid]);
-			track_apply_status($t, TRACK_STATUS_CANCELLED, time(), $refunded > 0 ? 'Cancelled by customer — RM' . number_format($refunded, 2) . ' refunded' : 'Cancelled by customer');
-			q('UPDATE Order_Tracking SET Courier_ID = NULL WHERE Tracking_ID = ?', [(int) $t['Tracking_ID']]); // no driver held
-			return_order_voucher($p);
+			// Refund the card first (if Stripe refuses, nothing is cancelled), then cancel + return the voucher.
+			['refund_id' => $refundId, 'refunded' => $refunded] = track_refund_and_cancel($p, $t, 'Cancelled by customer');
 			$db->commit();
 		} catch (InvalidArgumentException $e) {
 			$db->rollback();
@@ -78,9 +48,7 @@ switch ($action) {
 			json_out(false, null, $e->getMessage(), 503);
 		}
 
-		try {
-			chat_auto($pid, 'restaurant', 'Your order has been cancelled' . ($refunded > 0 ? ' and RM' . number_format($refunded, 2) . ' is on its way back to your card' : '') . '. Hope to see you again soon!');
-		} catch (Throwable $e) { /* the cancellation itself already succeeded */ }
+		track_notify_cancelled($p, 'You cancelled this order before the café accepted it.', $refunded);
 
 		json_out(true, [
 			'status' => TRACK_STATUS_CANCELLED,

@@ -73,6 +73,7 @@
 			form.elements.Is_default.checked = addresses.length === 0;
 		}
 		modal.open('address-modal');
+		addrMap.show(editing && a.Latitude && a.Longitude ? [+a.Latitude, +a.Longitude] : null);
 	}
 
 	document.addEventListener('click', async (ev) => {
@@ -116,37 +117,164 @@
 		}
 	});
 
-	/* ---------------------------------------------- GPS "Use My Location" */
+	/* ---------------------------------------------- map + "Use My Location" */
 	const gpsBtn = document.getElementById('gps-btn');
-	if (gpsBtn) {
-		gpsBtn.addEventListener('click', () => {
-			const gpsStatus = document.getElementById('gps-status');
-			if (!navigator.geolocation) {
-				if (gpsStatus) gpsStatus.textContent = 'Geolocation not supported by your browser.';
-				return;
-			}
-			if (gpsStatus) gpsStatus.textContent = 'Requesting location...';
-			gpsBtn.disabled = true;
-			navigator.geolocation.getCurrentPosition(
-				(pos) => {
-					form.elements.Latitude.value = pos.coords.latitude.toFixed(7);
-					form.elements.Longitude.value = pos.coords.longitude.toFixed(7);
-					if (gpsStatus) gpsStatus.textContent = 'Location captured.';
-					gpsBtn.disabled = false;
-				},
-				(err) => {
-					const msgs = {
-						1: 'Permission denied. Enable location in your browser settings.',
-						2: 'Location unavailable.',
-						3: 'Request timed out.',
-					};
-					if (gpsStatus) gpsStatus.textContent = msgs[err.code] || 'GPS error.';
-					gpsBtn.disabled = false;
-				},
-				{ enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-			);
-		});
+	const gpsStatus = document.getElementById('gps-status');
+	const setStatus = (msg, isError) => {
+		gpsStatus.textContent = msg;
+		gpsStatus.style.color = isError ? 'var(--danger, #f87171)' : '';
+		gpsStatus.style.opacity = isError ? '1' : '.6';
+	};
+
+	// The <select> lists these names; OpenStreetMap sometimes uses other spellings.
+	const STATE_ALIASES = {
+		'federal territory of kuala lumpur': 'Kuala Lumpur', 'wilayah persekutuan kuala lumpur': 'Kuala Lumpur',
+		'federal territory of putrajaya': 'Putrajaya', 'wilayah persekutuan putrajaya': 'Putrajaya',
+		'federal territory of labuan': 'Labuan', 'wilayah persekutuan labuan': 'Labuan',
+		'pulau pinang': 'Penang', 'malacca': 'Melaka', 'johore': 'Johor',
+	};
+	function matchState(...names) {
+		const options = [...form.elements.State.options].map((o) => o.value);
+		for (const raw of names) {
+			if (!raw) continue;
+			const n = raw.toLowerCase().trim();
+			const hit = STATE_ALIASES[n] || options.find((o) => o.toLowerCase() === n) || options.find((o) => n.includes(o.toLowerCase()));
+			if (hit) return hit;
+		}
+		return null;
 	}
+
+	const addrMap = (() => {
+		const el = document.getElementById('address-map');
+		const DEFAULT = [3.0733, 101.583]; // Subang Jaya, same as the tracking map
+		let map = null;
+		let pin = null;
+		let lookupId = 0;
+
+		function setPoint(lat, lng) {
+			form.elements.Latitude.value = lat.toFixed(7);
+			form.elements.Longitude.value = lng.toFixed(7);
+		}
+
+		function placePin(lat, lng, zoom) {
+			if (!map) return;
+			if (!pin) {
+				pin = L.marker([lat, lng], { draggable: true, autoPan: true, title: 'Delivery point' }).addTo(map);
+				pin.on('dragend', () => {
+					const p = pin.getLatLng();
+					setPoint(p.lat, p.lng);
+					fillFrom(p.lat, p.lng);
+				});
+			} else {
+				pin.setLatLng([lat, lng]);
+			}
+			map.setView([lat, lng], zoom || Math.max(map.getZoom(), 17));
+			setPoint(lat, lng);
+		}
+
+		// Reverse lookup (OpenStreetMap Nominatim): coordinates → address fields.
+		async function fillFrom(lat, lng) {
+			const id = ++lookupId;
+			setStatus('Finding the address…');
+			try {
+				const q = new URLSearchParams({ format: 'jsonv2', lat, lon: lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' });
+				const res = await fetch('https://nominatim.openstreetmap.org/reverse?' + q, { headers: { Accept: 'application/json' } });
+				if (!res.ok) throw new Error('HTTP ' + res.status);
+				const data = await res.json();
+				if (id !== lookupId) return; // a newer pin position won
+				const ad = data.address || {};
+				if (!data.address) throw new Error('no address');
+				const street = [ad.house_number, ad.road].filter(Boolean).join(' ');
+				const area = ad.neighbourhood || ad.residential || ad.quarter || ad.suburb || '';
+				const line1 = [ad.building || ad.amenity || ad.shop || '', street || area].filter(Boolean).join(', ')
+					|| (data.display_name || '').split(',').slice(0, 2).join(',').trim();
+				// Malaysian cities often come back as their council ("Subang Jaya City Council", "Majlis Bandaraya Petaling Jaya")
+				const city = (ad.city || ad.town || ad.village || ad.municipality || ad.suburb || ad.county || '')
+					.replace(/\s+(City|Municipal|District)\s+Council$/i, '')
+					.replace(/^Majlis\s+(Bandaraya|Perbandaran|Daerah)\s+/i, '')
+					.trim();
+				const set = (name, value) => {
+					if (!value) return;
+					form.elements[name].value = value;
+					form.elements[name].dispatchEvent(new Event('input', { bubbles: true }));
+				};
+				set('Line1', line1);
+				form.elements.Line2.value = street && area && !line1.includes(area) ? area : '';
+				set('City', city);
+				set('Postcode', (ad.postcode || '').replace(/\s/g, ''));
+				const state = matchState(ad.state, ad.city, ad.region, ad.territory);
+				if (state) form.elements.State.value = state;
+				setStatus('Address filled in from the map. Check it before saving.');
+			} catch (e) {
+				if (id !== lookupId) return;
+				setStatus('Pin saved, but the address lookup failed. Please type the address.', true);
+			}
+		}
+
+		function ensure() {
+			if (map || !window.L) return !!map;
+			map = L.map(el, { zoomControl: true, attributionControl: true }).setView(DEFAULT, 13);
+			L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+				maxZoom: 19,
+				attribution: '&copy; OpenStreetMap contributors',
+			}).addTo(map);
+			map.on('click', (ev) => {
+				placePin(ev.latlng.lat, ev.latlng.lng);
+				fillFrom(ev.latlng.lat, ev.latlng.lng);
+			});
+			return true;
+		}
+
+		return {
+			// Called each time the form opens: a saved point gets its pin, a new address starts empty.
+			show(point) {
+				lookupId++;
+				if (!ensure()) {
+					el.innerHTML = '<p class="tiny" style="padding:12px;opacity:.7;">The map could not load. You can still type the address.</p>';
+					return;
+				}
+				if (pin) { map.removeLayer(pin); pin = null; }
+				// the modal animates open; measure the map once it has its real size
+				setTimeout(() => {
+					map.invalidateSize();
+					if (point) placePin(point[0], point[1], 17);
+					else map.setView(DEFAULT, 13);
+				}, 250);
+			},
+			locate() {
+				if (!window.isSecureContext) return setStatus('Location only works on a secure (https://) page.', true);
+				if (!navigator.geolocation) return setStatus('Your browser does not support location.', true);
+				ensure();
+				setStatus('Asking your browser for your location…');
+				gpsBtn.disabled = true;
+				navigator.geolocation.getCurrentPosition(
+					(pos) => {
+						gpsBtn.disabled = false;
+						const { latitude: lat, longitude: lng } = pos.coords;
+						if (map) {
+							map.invalidateSize();
+							placePin(lat, lng, 17);
+						} else {
+							setPoint(lat, lng);
+						}
+						fillFrom(lat, lng);
+					},
+					(err) => {
+						gpsBtn.disabled = false;
+						const msgs = {
+							1: 'Location permission was blocked. Allow location for this site in your browser (the icon left of the address bar), then try again.',
+							2: 'Your location could not be found. Tap the map to place the pin instead.',
+							3: 'Finding your location took too long. Try again, or tap the map to place the pin.',
+						};
+						setStatus(msgs[err.code] || 'Could not get your location.', true);
+					},
+					{ enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+				);
+			},
+		};
+	})();
+
+	gpsBtn.addEventListener('click', () => addrMap.locate());
 
 	CD.ajaxForm(form, ADDR_API, {
 		onSuccess: (list) => {

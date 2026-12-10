@@ -23,9 +23,10 @@ function &cart_items(): array
 
 function cart_add(int $foodId, int $qty, string $sugar, string $ice, string $remark): void
 {
-	$food = q_one('SELECT f.Food_ID, f.Name, f.Food_type, f.amount, r.Restaurant_ID, r.Name AS cafe
+	$food = q_one('SELECT f.Food_ID, f.Name, f.Food_type, f.amount, f.Is_available, r.Restaurant_ID, r.Name AS cafe
 		FROM Food f JOIN Restaurant r ON r.Restaurant_ID = f.Restaurant_ID WHERE f.Food_ID = ?', [$foodId]);
 	if (!$food) throw new InvalidArgumentException('That item is no longer on the menu.');
+	if (!(int) $food['Is_available']) throw new InvalidArgumentException('Sorry, ' . $food['Name'] . ' is sold out right now.');
 
 	$drink = is_drink_type((string) $food['Food_type']);
 	$sugar = $drink && in_array($sugar, DRINK_OPTIONS, true) ? $sugar : ($drink ? 'Normal' : '');
@@ -77,7 +78,7 @@ function cart_clear(): void
 }
 
 /**
- * Full priced cart: re-prices from the DB, drops dishes that were removed from the menu,
+ * Full priced cart: re-prices from the DB, drops dishes that were removed from the menu or are sold out,
  * applies the session promo code if still valid.
  */
 function cart_summary(?int $userId = null): array
@@ -87,7 +88,7 @@ function cart_summary(?int $userId = null): array
 	$prices = [];
 	if ($ids) {
 		$marks = implode(',', array_fill(0, count($ids), '?'));
-		foreach (q_all("SELECT Food_ID, amount, Name FROM Food WHERE Food_ID IN ($marks)", $ids) as $f) $prices[(int) $f['Food_ID']] = $f;
+		foreach (q_all("SELECT Food_ID, amount, Name FROM Food WHERE Food_ID IN ($marks) AND Is_available = 1", $ids) as $f) $prices[(int) $f['Food_ID']] = $f;
 	}
 
 	$lines = [];
@@ -95,7 +96,7 @@ function cart_summary(?int $userId = null): array
 	$count = 0;
 	foreach ($items as $k => &$it) {
 		$fid = (int) ($it['foodId'] ?? 0);
-		if (!isset($prices[$fid])) { unset($items[$k]); continue; } // removed from menu
+		if (!isset($prices[$fid])) { unset($items[$k]); continue; } // removed from menu or sold out
 		$it['unitAmount'] = (float) $prices[$fid]['amount'];
 		$qty = max(1, min(MAX_QTY, (int) $it['quantity']));
 		$line = round($qty * $it['unitAmount'], 2);

@@ -20,7 +20,7 @@ const CORE_CSS = [
 	'components/surfaces.css', 'components/buttons.css', 'components/forms.css',
 	'components/feedback.css', 'components/overlays.css', 'components/data.css',
 ];
-const CORE_JS = ['core/api.js', 'core/ui.js', 'core/motion.js', 'core/chat-badge.js'];
+const CORE_JS = ['core/api.js', 'core/ui.js', 'core/motion.js', 'core/message-badge.js'];
 
 /** Whose chats the navbar badge counts on this page: 'customer', 'staff' or null (signed out / auth pages). */
 function layout_chat_mode(string $nav): ?string
@@ -179,8 +179,9 @@ function admin_nav_items(): array
 		'restaurants' => ['Cafés & menu', 'admin/restaurants.php', 'store', ADMIN_ROLES],
 		'applications' => ['Café applications', 'admin/applications.php', 'inbox', ADMIN_ROLES],
 		'members'     => ['Members', 'admin/members.php', 'users', ADMIN_ROLES],
-		'feedback'    => ['Feedback', 'admin/feedback.php', 'inbox', ADMIN_ROLES],
+		'feedback'    => ['Feedback', 'admin/feedback.php', 'mail', ADMIN_ROLES],
 		'reviews'     => ['Reviews & ratings', 'admin/reviews.php', 'chart', ADMIN_ROLES],
+		'bills'       => ['Bills & receipts', 'admin/bills.php', 'receipt', ADMIN_ROLES],
 		'tracking'    => ['Live Orders', 'tracking/manager/deliveries.php', 'truck', ADMIN_ROLES],
 		'kitchen'     => ['Kitchen orders', 'tracking/kitchen/orders.php', 'receipt', ['Kitchen Staff']],
 		'courier'     => ['My deliveries', 'tracking/courier/deliveries.php', 'truck', ['Courier']],

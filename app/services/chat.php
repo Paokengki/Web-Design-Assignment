@@ -68,7 +68,7 @@ function chat_post(int $threadId, string $sender, string $body, ?int $staffId = 
 	return $id;
 }
 
-/** An automatic message from the café or driver of an order (used by the demo lifecycle). */
+/** An automatic message from the café or driver of an order (tracking/lifecycle.php, update_status.php). */
 function chat_auto(int $paymentId, string $party, string $body): void
 {
 	$t = chat_thread($paymentId, $party);

@@ -9,12 +9,12 @@
  * Returns: tracking row, status history, latest courier position, restaurant info,
  *          order items (filtered to this customer's full order).
  *
- * In demo mode it first advances the order on the demo timer (tracking/demo.php).
- * It never writes to Payment.
+ * It first applies the 5-minute acceptance rule (tracking/lifecycle.php), which may cancel and
+ * refund the order; otherwise it only reads.
  */
 require_once __DIR__ . '/../../app/bootstrap.php';
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../demo.php';
+require_once __DIR__ . '/../lifecycle.php';
 require_once __DIR__ . '/../../app/loyalty.php';
 
 $action = api_start();
@@ -26,6 +26,13 @@ $paymentId = (int) input('payment_id', '0');
 if ($paymentId <= 0) json_out(false, null, 'payment_id is required.', 422);
 
 // Verify the order belongs to this customer — security check.
+if (!q_one('SELECT 1 FROM Payment WHERE Payment_ID = ? AND User_ID = ?', [$paymentId, (int) $user['User_ID']])) {
+	json_out(false, null, 'Order not found.', 404);
+}
+
+// No café accepted within 5 minutes? Cancel + refund now (read the payment afterwards, so the refund shows).
+track_expire_unaccepted($paymentId);
+
 $payment = q_one(
 	'SELECT Payment_ID, User_ID, Restaurant_ID, Order_type, Payment_status, Payment_amount,
 	        Subtotal_amount, SST_amount, Discount_amount, Created_at, Paid_at,
@@ -35,9 +42,6 @@ $payment = q_one(
 );
 
 if (!$payment) json_out(false, null, 'Order not found.', 404);
-
-// Demo lifecycle: move the order on if its time in the current status is up.
-track_demo_tick($paymentId);
 
 // Get the tracking row.
 $tracking = q_one('SELECT * FROM Order_Tracking WHERE Payment_ID = ?', [$paymentId]);
@@ -149,10 +153,8 @@ json_out(true, [
 	'payment_id'       => $paymentId,
 	'payment_status'   => $payment['Payment_status'],
 	'order_status'     => $tracking['Order_status'],
-	// Which timeline the customer sees, normalised through track_order_type() so it
-	// matches track_demo_tick(). NULL/unknown reads as Delivery. The frontend must
-	// never guess this. NOTE: the column itself must exist — the SELECT above names
-	// it, and demo.php already required it, so this is not a new precondition.
+	// Which timeline the customer sees, normalised through track_order_type().
+	// NULL/unknown reads as Delivery. The frontend must never guess this.
 	'order_type'       => track_order_type($payment['Order_type'] ?? null),
 	'order_status_label' => track_status_label($tracking['Order_status']),
 	'order_status_class' => track_status_class($tracking['Order_status']),
@@ -210,8 +212,8 @@ json_out(true, [
 	'paid_at' => $payment['Paid_at'],
 	'provider' => $payment['Provider'],
 
-	// demo timer, Cancel / Collect / Complete buttons, points
-	'demo'         => track_demo_info($tracking),
+	// acceptance countdown (null once every café accepted), Cancel / Collect / Complete buttons, points
+	'accept'       => track_accept_info($tracking),
 	'can_cancel'   => $tracking['Order_status'] === TRACK_STATUS_PENDING && $payment['Payment_status'] === 'SUCCEEDED',
 	// Self-service pickup collection: shown only to the customer who owns a paid Pickup
 	// order that is sitting at 'Ready for Collection'. This drives button visibility only —

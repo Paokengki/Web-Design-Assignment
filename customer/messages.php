@@ -2,7 +2,7 @@
 /**
  * Customer Messages — every private order chat (restaurant / driver / CafeDash support) in one inbox.
  * Opened from the chat button in the navbar. Each chat also appears on its order's Track Order page.
- * Data: tracking/api/chat.php (as=customer), polled every 2 s by tracking/assets/js/staff-messages.js.
+ * Data: tracking/api/messages.php (as=customer), polled every 2 s by tracking/assets/js/staff-messages.js.
  */
 require __DIR__ . '/../app/layout/master.php';
 

@@ -116,3 +116,32 @@ function cafe_send_application_approved(string $to, string $ownerName, string $c
 
 	return cafe_send_mail($to, $ownerName, 'Your café is approved — CafeDash sign-in details', $html, $text);
 }
+
+/**
+ * "Your order was cancelled" email with the refund details (sent for every cancellation:
+ * customer, kitchen, CafeDash staff, or the 5-minute auto-cancel). $why and $money are plain text.
+ */
+function cafe_send_refund_notice(string $to, string $name, int $orderId, ?string $cafeName, string $why, string $money, float $refunded): bool
+{
+	$h = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+	$link = cafe_mail_link('tracking/customer/track.php?id=' . $orderId);
+	$cafeLine = $cafeName ? ' from <strong>' . $h($cafeName) . '</strong>' : '';
+	$amount = $refunded > 0 ? 'RM' . number_format($refunded, 2) : null;
+
+	$html = "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#222\">
+		<h2 style=\"margin-bottom:4px\">Order #{$orderId} was cancelled</h2>
+		<p>Hi {$h($name)}, your order{$cafeLine} has been cancelled.</p>
+		<p>{$h($why)}</p>"
+		. ($amount ? "<table style=\"border-collapse:collapse;margin:12px 0\">
+			<tr><td style=\"padding:6px 12px 6px 0;color:#666\">Refund</td><td><strong style=\"font-size:18px\">{$amount}</strong></td></tr>
+			<tr><td style=\"padding:6px 12px 6px 0;color:#666\">To</td><td>the card you paid with</td></tr>
+		</table>" : '')
+		. "<p>{$h($money)}</p>
+		<p><a href=\"{$h($link)}\" style=\"background:#f5a623;color:#111;padding:10px 18px;border-radius:20px;text-decoration:none;font-weight:bold\">View order</a></p>
+		<p style=\"color:#666;font-size:13px\">Sorry about that. We hope to see you again soon on CafeDash.</p>
+	</div>";
+
+	$text = "Hi $name,\n\nYour CafeDash order #$orderId" . ($cafeName ? " from $cafeName" : '') . " has been cancelled.\n$why\n$money\n\nView order: $link";
+
+	return cafe_send_mail($to, $name, "Order #$orderId cancelled" . ($amount ? " — $amount refunded" : '') . ' — CafeDash', $html, $text);
+}

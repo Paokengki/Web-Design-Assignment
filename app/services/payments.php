@@ -194,8 +194,8 @@ function payment_finalize_session(array $user, string $sessionId): int
 }
 
 /**
- * Start the order's tracking (and the demo timer) as soon as it is paid, so the 10-second
- * cancel window counts from payment, not from whenever the receipt page happens to load.
+ * Start the order's tracking as soon as it is paid, so the café's 5-minute acceptance window
+ * counts from payment, not from whenever the receipt page happens to load.
  */
 function start_order_tracking(int $paymentId): void
 {

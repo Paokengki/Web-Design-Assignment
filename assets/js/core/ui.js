@@ -64,8 +64,9 @@
 
 	CD.showErrors = (form, fields = {}) => {
 		Object.entries(fields).forEach(([name, msg]) => {
-			const el = form.elements[name];
+			let el = form.elements[name];
 			if (!el) return;
+			if (el instanceof RadioNodeList) el = el[0]; // radio group (e.g. star rating): mark the first option
 			el.setAttribute('aria-invalid', 'true');
 			const holder = el.closest('.field')?.querySelector('.field-error');
 			if (holder) holder.textContent = msg;
